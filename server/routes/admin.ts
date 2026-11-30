@@ -4057,33 +4057,12 @@ export function registerAdminRoutes(app: Express): void {
 
     const head = await publicPageHead(url, getCI(res), getDB(res), getContentRoot(res));
     const schemaHtml = head.schemaHtml;
-    const isBlogRoute = head.isBlogRoute;
     const contentRoot = getContentRoot(res);
     const { applyXRobotsTag } = await import("../settings");
     applyXRobotsTag(res, contentRoot, head.robotsDirective);
 
-    if (!schemaHtml && !isBlogRoute) {
-      return next();
-    }
-
     if (schemaHtml) {
       req.ssrSchemaHtml = schemaHtml;
-    }
-
-    if (isBlogRoute) {
-      const originalEnd = res.end.bind(res);
-      res.end = function (chunk?: any, ...args: any[]) {
-        const contentType = res.getHeader("content-type");
-        if (
-          contentType &&
-          typeof contentType === "string" &&
-          contentType.includes("text/html") &&
-          res.statusCode === 404
-        ) {
-          res.statusCode = 200;
-        }
-        return originalEnd(chunk, ...args);
-      } as typeof res.end;
     }
 
     next();
