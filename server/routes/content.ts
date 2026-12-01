@@ -367,6 +367,7 @@ import {
   getReattachSectionLossPreview,
   ReattachRequiredFieldsError,
 } from "../shared-layout-detach";
+import { entryRefFailureMessage, resolveEntryRef } from "../entry-ref";
 import { resolveCommonTemplatePath } from "../shared-layout-paths";
 import {
   buildLocaleUnavailablePayload,
@@ -5638,13 +5639,23 @@ export function registerContentRoutes(app: Express): void {
         return;
       }
 
+      const entry = resolveEntryRef(getCI(res), { contentType: type, ref: slug });
+      if (!entry.ok) {
+        res.status(entry.reason === "ambiguous" ? 409 : 404).json({
+          error: entryRefFailureMessage(type, slug, entry),
+          code: entry.reason === "ambiguous" ? "ambiguous_slug" : "entry_not_found",
+        });
+        return;
+      }
+      const entryId = entry.entryId;
+
       const locales = Array.isArray(req.body?.locales)
         ? (req.body.locales as unknown[]).filter((l): l is string => typeof l === "string")
         : undefined;
 
       const result = detachEntry({
         contentType: type,
-        slug,
+        slug: entryId,
         contentRoot: getContentRoot(res),
         author: auth.author,
         locales,
@@ -5653,7 +5664,7 @@ export function registerContentRoutes(app: Express): void {
       getCI(res).refresh();
       invalidateContentCaches(type, getCI(res));
 
-      res.json({ success: true, detached: true, ...result });
+      res.json({ success: true, detached: true, entryId, ...result });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const status =
@@ -5685,11 +5696,21 @@ export function registerContentRoutes(app: Express): void {
         return;
       }
 
+      const entry = resolveEntryRef(getCI(res), { contentType: type, ref: slug });
+      if (!entry.ok) {
+        res.status(entry.reason === "ambiguous" ? 409 : 404).json({
+          error: entryRefFailureMessage(type, slug, entry),
+          code: entry.reason === "ambiguous" ? "ambiguous_slug" : "entry_not_found",
+        });
+        return;
+      }
+      const entryId = entry.entryId;
+
       const confirm = req.body?.confirm === true;
       try {
         const result = reattachEntry({
           contentType: type,
-          slug,
+          slug: entryId,
           contentRoot: getContentRoot(res),
           author: auth.author,
           confirm,
@@ -5698,7 +5719,7 @@ export function registerContentRoutes(app: Express): void {
         getCI(res).refresh();
         invalidateContentCaches(type, getCI(res));
 
-        res.json({ success: true, detached: false, ...result });
+        res.json({ success: true, detached: false, entryId, ...result });
       } catch (err) {
         if (err instanceof ReattachRequiredFieldsError) {
           res.status(400).json({
@@ -5735,18 +5756,28 @@ export function registerContentRoutes(app: Express): void {
         res.status(400).json({ error: `Unknown content type "${type}"` });
         return;
       }
+      const entry = resolveEntryRef(getCI(res), { contentType: type, ref: slug });
+      if (!entry.ok) {
+        res.status(entry.reason === "ambiguous" ? 409 : 404).json({
+          error: entryRefFailureMessage(type, slug, entry),
+          code: entry.reason === "ambiguous" ? "ambiguous_slug" : "entry_not_found",
+        });
+        return;
+      }
+      const entryId = entry.entryId;
       const root = getContentRoot(res);
       const shared = isSharedLayoutType(type, root);
-      const detached = shared ? isEntryDetached(type, slug, root) : false;
+      const detached = shared ? isEntryDetached(type, entryId, root) : false;
       const locale = normalizeLocale((req.query.locale as string) || "en");
       const payload: Record<string, unknown> = {
         isSharedLayout: shared,
         detached,
+        entryId,
       };
       if (shared && detached) {
         const preview = getReattachSectionLossPreview({
           contentType: type,
-          slug,
+          slug: entryId,
           locale,
           contentRoot: root,
         });
