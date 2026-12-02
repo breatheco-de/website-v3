@@ -18,6 +18,10 @@ import {
 import { child } from "../logger";
 import { contentIndex, type ContentIndex } from "../content-index";
 import { resolveEntryRefAcrossTypes } from "../entry-ref";
+import {
+  checkMcpContentWriteQuota,
+  consumeMcpContentWriteQuota,
+} from "../rate-limit/mcp-content-write-quota.js";
 
 const log = child({ module: "routes/internal-content" });
 const MAX_PAUSE_SECONDS = 600;
@@ -150,6 +154,51 @@ export function registerInternalContentRoutes(app: Express): void {
         retry_after_seconds: pauseRemainingSeconds(),
         in_flight: contentWritesInFlight(),
       });
+    },
+  );
+
+  api.post(
+    app,
+    "/api/internal/mcp/content-write-quota",
+    { rate: "exempt", reason: "loopback MCP content-write quota check/consume" },
+    async (req: Request, res: Response) => {
+      if (!isPauseReadRequest(req)) {
+        res.status(403).json({ ok: false, error: "loopback only" });
+        return;
+      }
+      const action = req.body?.action === "consume" ? "consume" : req.body?.action === "check" ? "check" : null;
+      if (!action) {
+        res.status(400).json({ ok: false, error: "action must be check or consume" });
+        return;
+      }
+      const unitsRaw = Number(req.body?.units);
+      const units = Number.isFinite(unitsRaw) ? Math.max(0, Math.floor(unitsRaw)) : 0;
+      const site =
+        (typeof req.body?.site === "string" && req.body.site.trim()) ||
+        (typeof req.headers["x-mcp-site"] === "string" && req.headers["x-mcp-site"].trim()) ||
+        "";
+      if (!site) {
+        res.status(400).json({ ok: false, error: "site is required" });
+        return;
+      }
+      const authorHeader = req.headers["x-mcp-author"];
+      const author =
+        typeof authorHeader === "string" && authorHeader.trim() ? authorHeader.trim() : "mcp";
+      const tool = typeof req.body?.tool === "string" ? req.body.tool.trim() : undefined;
+
+      if (action === "check") {
+        const checkUnits = Math.max(1, units || 1);
+        const result = checkMcpContentWriteQuota({ author, site, units: checkUnits, tool });
+        if (!result.ok) {
+          res.json(result);
+          return;
+        }
+        res.json({ ok: true });
+        return;
+      }
+
+      consumeMcpContentWriteQuota({ author, site, units: Math.max(0, units) });
+      res.json({ ok: true });
     },
   );
 }

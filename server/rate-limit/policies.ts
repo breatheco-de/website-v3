@@ -8,6 +8,14 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const MINUTE = 60 * 1000;
 
+/**
+ * MCP content-write quota — tune here only (single source of truth).
+ * Applied via mcpContentWrite policy + quota service; 10× in non-production.
+ */
+export const MCP_CONTENT_WRITE_AUTHOR_PER_HOUR = 90;
+export const MCP_CONTENT_WRITE_AUTHOR_PER_DAY = 600;
+export const MCP_CONTENT_WRITE_SITE_PER_HOUR = 300;
+
 /** Production limits — multiplied in non-production (see effectiveLimits). */
 export const RATE_POLICIES: Record<Exclude<RatePolicyId, "exempt">, RatePolicyConfig> = {
   expensiveAi: {
@@ -36,6 +44,14 @@ export const RATE_POLICIES: Record<Exclude<RatePolicyId, "exempt">, RatePolicyCo
   auth: {
     id: "auth",
     windows: [{ windowMs: 15 * MINUTE, limit: 20, scope: "identity" }],
+  },
+  mcpContentWrite: {
+    id: "mcpContentWrite",
+    windows: [
+      { windowMs: HOUR, limit: MCP_CONTENT_WRITE_AUTHOR_PER_HOUR, scope: "identity" },
+      { windowMs: DAY, limit: MCP_CONTENT_WRITE_AUTHOR_PER_DAY, scope: "identity" },
+      { windowMs: HOUR, limit: MCP_CONTENT_WRITE_SITE_PER_HOUR, scope: "site" },
+    ],
   },
 };
 

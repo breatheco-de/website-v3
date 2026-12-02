@@ -212,8 +212,60 @@ export const MCP_MUTATING_TOOLS = new Set<string>([
   "run_entry_diagnostics",
 ]);
 
+/**
+ * Subset of mutates that burn MCP content-write quota (YAML / draft / live churn).
+ * Excludes session, diagnostics, SEO research budget, and issue-claim tools.
+ */
+export const MCP_CONTENT_WRITE_QUOTA_TOOLS = new Set<string>([
+  "create_or_update_product",
+  "update_fields",
+  "update_entry_field",
+  "update_entry_attributes",
+  "ensure_content_type_schema_org",
+  "update_llms_txt_prompt",
+  "regenerate_llms_txt",
+  "update_content_type",
+  "update_redirect",
+  "add_section",
+  "remove_section",
+  "reorder_sections",
+  "replace_entry_sections",
+  "set_entry_attachment",
+  "create_entry",
+  "delete_entries",
+  "translate_entry",
+  "regenerate_entry_previews",
+  "get_or_set_media_to_gallery",
+  "create_variant",
+  "delete_variant",
+  "publish_draft",
+  "promote_variant",
+  "convert_to_draft",
+  "add_database_item",
+  "add_database_items",
+  "update_database_item",
+  "update_database_items",
+  "delete_database_item",
+  "create_or_update_database",
+  "reindex_database",
+  "propose_change",
+  "update_proposal",
+]);
+
+/** update_proposal actions that write content or draft/live YAML. */
+export const MCP_CONTENT_WRITE_PROPOSAL_ACTIONS = new Set<string>([
+  "revise_entries",
+  "apply",
+  "attach_variant",
+  "revert",
+]);
+
 export function isMcpMutatingTool(toolName: string): boolean {
   return MCP_MUTATING_TOOLS.has(toolName);
+}
+
+export function isMcpContentWriteQuotaTool(toolName: string): boolean {
+  return MCP_CONTENT_WRITE_QUOTA_TOOLS.has(toolName);
 }
 
 export function unscopedMutateDeniedPayload(toolName: string): {

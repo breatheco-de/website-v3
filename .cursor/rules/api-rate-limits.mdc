@@ -23,6 +23,7 @@ api.get(app, "/api/health", { rate: "exempt", reason: "health probe" }, handler)
 | `expensiveAi` | OpenRouter image generation |
 | `expensiveCapture` | Cloudflare Browser Run / entry-preview enqueue |
 | `staffWrite` | Default for staff mutating APIs (future) |
+| `mcpContentWrite` | MCP content mutates (author hour/day + site hour); enforced via internal quota + tool-catalog wrap, not `api.*` middleware |
 | `publicRead` | Public read APIs (future) |
 | `auth` | Login / OAuth (future) |
 | `exempt` | Deliberate opt-out — **requires `reason`** |

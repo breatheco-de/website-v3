@@ -5,6 +5,19 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-01"
+    summary: "MCP content-write quota (author + site) with Error Log visibility"
+    agent_impact:
+      - "Successful content mutates burn a shared MCP content-write budget (author hour/day + site hour). Over budget → success:false code rate_limited with retry_after_seconds; do not tight-loop. Pass site on every write."
+      - "Proposal claim/release/blockers do not burn quota; revise_entries/apply/attach_variant/revert and edits proposals do. Bulk tools charge by succeeded rows. Stewards see a coalesced Error Log warn (module mcp-content-write-quota)."
+      - "CONVENTIONS_VERSION 44 — re-bootstrap_agent for skill.content. Stress: skip (mutate path)."
+    tools_changed: false
+    paths:
+      - server/rate-limit/policies.ts
+      - server/rate-limit/mcp-content-write-quota.ts
+      - mcp-server/lib/tool-catalog.ts
+      - mcp-server/lib/content-write-quota.ts
+      - mcp-server/agent-conventions.md
   - date: "2026-11-24"
     summary: "Connection-token bootstrap uses chosen local owner (not weblify-local)"
     agent_impact:

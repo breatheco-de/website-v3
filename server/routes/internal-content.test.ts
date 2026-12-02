@@ -14,6 +14,8 @@ import {
   pauseContentWrites,
   waitForContentWritesInFlight,
 } from "../content-write-pause";
+import { resetDefaultRateLimitStore } from "../rate-limit/memory-store.js";
+import { MCP_CONTENT_WRITE_AUTHOR_PER_HOUR } from "../rate-limit/policies.js";
 
 const SECRET = "deploy-secret";
 const MCP = "mcp-secret";
@@ -46,6 +48,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   _resetContentWritePauseForTests();
+  resetDefaultRateLimitStore();
   flushMock.mockClear();
 });
 
@@ -123,5 +126,49 @@ describe("write pause", () => {
     releaseSlowWrite!();
     expect((await slow).status).toBe(200);
     expect(await waiting).toBe(0);
+  });
+});
+
+describe("MCP content-write quota route", () => {
+  const mcpQuota = (body: unknown) =>
+    call("/api/internal/mcp/content-write-quota", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${MCP}`,
+        "x-mcp-author": "agent@ex.com",
+      },
+      body: JSON.stringify(body),
+    });
+
+  it("refuses without secret", async () => {
+    const res = await call("/api/internal/mcp/content-write-quota", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check", units: 1, site: "ex.com" }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("checks and consumes", async () => {
+    const check = await mcpQuota({ action: "check", units: 1, site: "ex.com", tool: "update_fields" });
+    expect(check.status).toBe(200);
+    expect(await check.json()).toEqual({ ok: true });
+
+    const consume = await mcpQuota({ action: "consume", units: 1, site: "ex.com" });
+    expect(await consume.json()).toEqual({ ok: true });
+  });
+
+  it("returns rate_limited when over budget", async () => {
+    const over = await mcpQuota({
+      action: "check",
+      units: MCP_CONTENT_WRITE_AUTHOR_PER_HOUR * 50,
+      site: "ex.com",
+      tool: "update_fields",
+    });
+    expect(over.status).toBe(200);
+    const body = await over.json();
+    expect(body.ok).toBe(false);
+    expect(body.code).toBe("rate_limited");
   });
 });

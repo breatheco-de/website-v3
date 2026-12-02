@@ -26,14 +26,20 @@ export class MemoryRateLimitStore implements RateLimitStore {
   }
 
   increment(key: string, windowMs: number): number {
+    return this.incrementBy(key, windowMs, 1);
+  }
+
+  incrementBy(key: string, windowMs: number, n: number): number {
+    const add = Math.max(0, Math.floor(n));
+    if (add === 0) return this.getCount(key);
     const now = Date.now();
     const existing = this.buckets.get(key);
     if (!existing || existing.expiresAt <= now) {
-      const next = { count: 1, expiresAt: now + windowMs };
+      const next = { count: add, expiresAt: now + windowMs };
       this.buckets.set(key, next);
-      return 1;
+      return add;
     }
-    existing.count += 1;
+    existing.count += add;
     return existing.count;
   }
 

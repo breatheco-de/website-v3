@@ -46,7 +46,7 @@ export function rateLimitIdentityKey(req: Request): string {
 
 export function bucketKey(
   policyId: string,
-  scope: "identity" | "global",
+  scope: "identity" | "global" | "site",
   identityKey: string,
   windowMs: number,
   nowMs = Date.now(),

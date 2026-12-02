@@ -37,6 +37,7 @@ Structured fields first; `message` prose last.
 |---|---|---|
 | `action_required` | A gate — someone must decide | §3 |
 | `success: false`, no `action_required` | Hard failure | Change the inputs (read `code`, `details`, `property_path`). Never resend the same call. |
+| `code: rate_limited` | Content-write quota | Wait `retry_after_seconds`; do not tight-loop the same mutate. Tell the human. Pass `site` on every write. |
 | `next_actions` · `required` | Needed for correctness | Do it before telling the human you are done |
 | `next_actions` · `recommended` | Normal next step | Do it, or say why you skipped |
 | `next_actions` · `optional` | Judgment | Your call |

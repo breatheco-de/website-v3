@@ -9,9 +9,11 @@ export type RatePolicyId =
   | "staffWrite"
   | "publicRead"
   | "auth"
+  | "mcpContentWrite"
   | "exempt";
 
-export type RateWindowScope = "identity" | "global";
+/** `site` = per-site ceiling (subject `site:{domain}`); used by MCP content-write quota. */
+export type RateWindowScope = "identity" | "global" | "site";
 
 export type RateWindowConfig = {
   windowMs: number;
@@ -27,8 +29,10 @@ export type RatePolicyConfig = {
 export type RateLimitStore = {
   /** Current count for a fixed-window bucket key. */
   getCount(key: string): number;
-  /** Increment and return new count. Sets expiry on first write. */
+  /** Increment by 1 and return new count. Sets expiry on first write. */
   increment(key: string, windowMs: number): number;
+  /** Increment by `n` (≥1) and return new count. */
+  incrementBy(key: string, windowMs: number, n: number): number;
   /** Test helper — clear all buckets. */
   reset(): void;
 };

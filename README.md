@@ -209,6 +209,7 @@ NODE_ENV=production npm start
 
 | I want to… | Read |
 |---|---|
+| Understand the engineering thesis | [ENGINEERING.md](ENGINEERING.md) |
 | Get it running locally | [INSTALL.md](INSTALL.md) |
 | Understand multi-site setup | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
@@ -217,6 +218,7 @@ NODE_ENV=production npm start
 | Wire up analytics | [docs/gtm-analytics-setup.md](docs/gtm-analytics-setup.md) |
 | Add a new section component | [shared/component-registry/README.md](shared/component-registry/README.md) |
 | Connect an AI agent | [mcp-server/README.md](mcp-server/README.md) |
+
 ## Roadmap
 
 - [x] YAML content model with Git sync
