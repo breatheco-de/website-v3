@@ -15,6 +15,8 @@ export type ContentWriteContext = {
   highlights?: string[];
   simple_changes?: AgentSimpleChange[];
   actor?: EventActor;
+  /** Staff username used for commit attribution when markFileAsModified gets no explicit author. */
+  author?: string;
 };
 
 const storage = new AsyncLocalStorage<ContentWriteContext>();

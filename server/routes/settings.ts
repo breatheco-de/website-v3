@@ -231,6 +231,7 @@ import {
   requireCapability,
   requireAnyCapability,
   requireMutatingStaff,
+  enterContentWriteContext,
   safeYamlLoad,
   safeYamlDump,
   resolveVariantAssignment,
@@ -575,7 +576,10 @@ export function registerSettingsRoutes(app: Express): void {
     }
   });
 
-  app.put("/api/variables/:name", (req, res) => {
+  app.put("/api/variables/:name", async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    if (auth.author) enterContentWriteContext({ author: auth.author });
     try {
       const { name } = req.params;
       const body = req.body;
@@ -709,7 +713,10 @@ export function registerSettingsRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/variables/:name", (req, res) => {
+  app.delete("/api/variables/:name", async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    if (auth.author) enterContentWriteContext({ author: auth.author });
     try {
       const { name } = req.params;
       const body = req.body || {};
@@ -800,7 +807,10 @@ export function registerSettingsRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/variables/:name/rename", (req, res) => {
+  app.post("/api/variables/:name/rename", async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    if (auth.author) enterContentWriteContext({ author: auth.author });
     try {
       const { name: oldName } = req.params;
       const { newName, author } = req.body as { newName: string; author?: string };
@@ -888,7 +898,10 @@ export function registerSettingsRoutes(app: Express): void {
     }
   });
 
-  app.put("/api/settings/legal", (req, res) => {
+  app.put("/api/settings/legal", async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    if (auth.author) enterContentWriteContext({ author: auth.author });
     try {
       const schema = z.object({
         legal_terms_url: z.string().optional(),

@@ -207,7 +207,9 @@ export async function enqueueIndexNowSubmit(
       uniqueWhileAlive: true,
       delayMs,
     });
-    return res.queued || res.deduped === true;
+    const ok = res.queued || res.deduped === true;
+    if (!ok) log.warn({ site: payload.site, mode: body.mode, busy: res.busy === true }, "IndexNow submit was not queued");
+    return ok;
   } catch (err) {
     log.warn({ err, site: payload.site }, "IndexNow enqueue failed");
     return false;

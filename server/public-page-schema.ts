@@ -21,7 +21,6 @@ const log = child({ module: "public-page-schema" });
 export type PublicPageHead = {
   schemaHtml: string;
   robotsDirective: string;
-  isBlogRoute: boolean;
 };
 
 export async function publicPageHead(
@@ -112,6 +111,5 @@ export async function publicPageHead(
   return {
     schemaHtml,
     robotsDirective,
-    isBlogRoute: isDatabaseRoute || isListingRoute || !!blogUrlMatch,
   };
 }

@@ -625,6 +625,7 @@ export function markFileAsModified(
   opts?: { agentSessionId?: string; report?: string; agentLabel?: string },
 ): void {
   const writeCtx = getContentWriteContext();
+  author = author || writeCtx?.author;
   const effectiveActor = actor ?? writeCtx?.actor;
   const effectiveSessionId = opts?.agentSessionId ?? writeCtx?.agentSessionId;
   const effectiveReport = opts?.report ?? writeCtx?.report;

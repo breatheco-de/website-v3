@@ -481,6 +481,17 @@ export function registerJobClass(name: string, JobClass: new () => Job): void {
   jobClassRegistry.set(name, JobClass);
 }
 
+let allJobsLoaded = false;
+
+async function resolveJobClass(jobType: string): Promise<(new () => Job) | undefined> {
+  if (!jobClassRegistry.has(jobType) && !allJobsLoaded) {
+    allJobsLoaded = true;
+    const { registerAllJobs } = await import("./register");
+    registerAllJobs();
+  }
+  return jobClassRegistry.get(jobType);
+}
+
 export type EnqueueJobResult = {
   queued: boolean;
   /** True when Sidequest uniqueness rejected a duplicate within the uniqueness window. */
@@ -509,7 +520,7 @@ export async function enqueueJob(
   opts?: JobEnqueueOpts,
 ): Promise<EnqueueJobResult> {
   await configureJobQueue();
-  const JobClass = jobClassRegistry.get(jobType);
+  const JobClass = await resolveJobClass(jobType);
   if (!JobClass) {
     log.error({ jobType }, "[JobQueue] Unknown job type");
     return { queued: false };
@@ -568,7 +579,7 @@ const scheduledJobTypes = new Set<string>();
 export async function scheduleJob(jobType: string, cronExpression: string, opts?: ScheduleJobOpts): Promise<boolean> {
   if (scheduledJobTypes.has(jobType)) return false;
   await configureJobQueue();
-  const JobClass = jobClassRegistry.get(jobType);
+  const JobClass = await resolveJobClass(jobType);
   if (!JobClass) {
     log.error({ jobType }, "[JobQueue] Unknown job type (schedule)");
     return false;
