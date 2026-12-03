@@ -12,6 +12,7 @@ import {
   localeFromPath,
   localePrefixFromPath,
   localYmd,
+  localDateKeysInWindow,
   normalizeRuntimePath,
   pruneRuntimeIssuesState,
   shouldHardDropNotFound,
@@ -243,6 +244,17 @@ describe("byHour", () => {
     const byHour = incrementByHour(undefined, ts, ["human"]);
     expect(windowHitCount({ byHour, count: 1, lastSeen: ts }, 7, "UTC", now)).toBe(0);
     expect(windowHitCount({ byHour, count: 1, lastSeen: ts }, 30, "UTC", now)).toBe(1);
+  });
+
+  it("matches when a shared day set is passed", () => {
+    const ts = Date.UTC(2026, 7, 13, 12, 0, 0);
+    const now = Date.UTC(2026, 7, 14, 12, 0, 0);
+    const byHour = incrementByHour(undefined, ts, ["human"]);
+    const issue = { byHour, count: 1, lastSeen: ts };
+    const days = localDateKeysInWindow(now, "UTC", 7);
+    expect(windowHitCount(issue, 7, "UTC", now, undefined, days)).toBe(
+      windowHitCount(issue, 7, "UTC", now),
+    );
   });
 });
 

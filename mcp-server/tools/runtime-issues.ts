@@ -114,20 +114,19 @@ export function registerRuntimeIssuesTools(
         } = await import("../../server/link-index.js");
 
         const data = listRuntimeIssues(siteName, { contentRoot });
-        const linkIndex = loadLinkIndex(contentRoot);
-        const inverted = invertLinkIndex(linkIndex.outbound);
-
-        const withCms = data.issues.map((issue) => ({
-          ...issue,
-          cmsReferrerCount: (inverted.get(normalizeReferrerTargetPath(issue.path)) ?? []).length,
-        }));
-
-        const queried = queryRuntimeIssuesForMcp(withCms, args, data.recent);
+        // Filter/sort/limit first — do not attach cmsReferrerCount to every stored row.
+        const queried = queryRuntimeIssuesForMcp(data.issues, args, data.recent);
         if (!queried.ok) {
           return fail(queried.error, { code: queried.code });
         }
 
-        const { filters, sortKey, limit, total_matching, issues } = queried;
+        const { filters, sortKey, limit, total_matching } = queried;
+        const linkIndex = loadLinkIndex(contentRoot);
+        const inverted = invertLinkIndex(linkIndex.outbound);
+        const issues = queried.issues.map((issue) => ({
+          ...issue,
+          cmsReferrerCount: (inverted.get(normalizeReferrerTargetPath(issue.path)) ?? []).length,
+        }));
 
         return ok({
           kind: "404",
