@@ -303,15 +303,21 @@ export function FaqEditor({ data }: FaqEditorProps) {
   };
 
   if (!isEditMode) {
+    const publicTitle = data?.title?.trim();
+    const publicSubtitle = data?.subtitle?.trim();
     return (
       <section>
         <div className="max-w-4xl mx-auto px-4">
-          <h2 className="text-3xl font-bold text-center mb-8" data-testid="text-faq-editor-title">
-            {data?.title || "Frequently Asked Questions"}
-          </h2>
-          <p className="text-muted-foreground text-center mb-8">
-            {data?.subtitle || "Do you have any questions? We may have already answered it in this section."}
-          </p>
+          {publicTitle ? (
+            <h2 className="text-3xl font-bold text-center mb-8" data-testid="text-faq-editor-title">
+              {publicTitle}
+            </h2>
+          ) : null}
+          {publicSubtitle ? (
+            <p className="text-muted-foreground text-center mb-8" data-testid="text-faq-editor-subtitle">
+              {publicSubtitle}
+            </p>
+          ) : null}
           <div className="space-y-8">
             {Object.entries(groupedFaqs).map(([feature, faqList]) => (
               <div key={feature}>
