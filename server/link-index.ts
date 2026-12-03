@@ -53,6 +53,9 @@ function siteNameFromContentRoot(contentRoot?: string): string {
 }
 
 let cache: { root: string; data: LinkIndex } | null = null;
+/** Cache inverted map while the outbound object identity is unchanged (loadLinkIndex cache). */
+let invertCache: { outbound: Record<string, string[]>; inverted: Map<string, string[]> } | null =
+  null;
 const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const flushLocks = new Set<string>();
 let gcsHydratedRoots = new Set<string>();
@@ -158,6 +161,7 @@ async function hydrateFromGcsIfNeeded(contentRoot?: string): Promise<void> {
     ensureCacheDir(contentRoot);
     fs.writeFileSync(indexPath(contentRoot), result.data.toString("utf-8"), "utf-8");
     cache = null;
+    invertCache = null;
     log.info({ site, key: result.key }, "[LinkIndex] Hydrated from GCS");
   } catch (err) {
     log.warn({ err, site }, "[LinkIndex] GCS hydrate failed");
@@ -204,11 +208,13 @@ export function saveLinkIndex(data: LinkIndex, contentRoot?: string): void {
   const body = JSON.stringify(data, null, 2) + "\n";
   fs.writeFileSync(indexPath(contentRoot), body, "utf-8");
   cache = { root, data };
+  invertCache = null;
   void uploadToGcs(contentRoot, body);
 }
 
 export function invalidateLinkIndexCache(): void {
   cache = null;
+  invertCache = null;
   gcsHydratedRoots = new Set();
 }
 
@@ -350,6 +356,7 @@ export function getEntriesForExternalUrl(url: string, contentRoot?: string): str
 export function invertLinkIndex(
   outbound: Record<string, string[]>,
 ): Map<string, string[]> {
+  if (invertCache?.outbound === outbound) return invertCache.inverted;
   const referrers = new Map<string, string[]>();
   for (const [entryKey, targets] of Object.entries(outbound)) {
     for (const target of targets) {
@@ -362,6 +369,7 @@ export function invertLinkIndex(
   for (const [k, v] of referrers) {
     referrers.set(k, v.sort());
   }
+  invertCache = { outbound, inverted: referrers };
   return referrers;
 }
 

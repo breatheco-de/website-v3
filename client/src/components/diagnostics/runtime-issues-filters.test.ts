@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { incrementByHour, aggregateHitsByDay } from "@shared/runtime-issues";
+import { incrementByHour, aggregateHitsByDay, utcHourKey } from "@shared/runtime-issues";
 import {
   FILTER_ALL,
   applyRuntimeIssueView,
@@ -12,6 +12,14 @@ import {
   sortDevices,
   type RuntimeIssueFilters,
 } from "./runtime-issues-filters";
+
+function denseByHour(now: number, hours: number) {
+  const byHour: Record<string, { total: number; human: number }> = {};
+  for (let h = 0; h < hours; h++) {
+    byHour[utcHourKey(now - h * 3_600_000)] = { total: 1, human: 1 };
+  }
+  return byHour;
+}
 
 function row(
   overrides: Partial<{
@@ -212,6 +220,32 @@ describe("applyRuntimeIssueView", () => {
     expect(series.reduce((sum, p) => sum + p.count, 0)).toBe(
       viewed.reduce((sum, issue) => sum + issue.count, 0),
     );
+  });
+
+  it("scans ~1500 dense byHour rows in under 2s (MCP timeout regression)", () => {
+    const now = Date.UTC(2026, 7, 14, 12, 0, 0);
+    const template = denseByHour(now, 200);
+    const issues = Array.from({ length: 1500 }, (_, i) =>
+      row({
+        fingerprint: `fp-${i}`,
+        path: `/en/page-${i}`,
+        locale: "en",
+        lastSeen: now,
+        count: 200,
+        byHour: template,
+        sources: ["human"],
+      }),
+    );
+    const t0 = performance.now();
+    const viewed = applyRuntimeIssueView(
+      issues,
+      { ...none, windowDays: 30, now, pagesOnly: true },
+      "count",
+      "desc",
+    );
+    const elapsed = performance.now() - t0;
+    expect(viewed.length).toBe(1500);
+    expect(elapsed).toBeLessThan(2000);
   });
 });
 
