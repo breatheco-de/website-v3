@@ -134,6 +134,7 @@ export default function HeroSimpleTwoColumn({ data }: HeroSimpleTwoColumnProps) 
 
   const titleHtml = typeof data.title === "string" ? data.title : "";
   const subtitleHtml = coerceToHtml(data.subtitle);
+  const descriptionHtml = coerceToHtml(data.description);
 
   const mediaBlock = (opts: { desktopOnly?: boolean; mobileOnly?: boolean; testIdSuffix?: string }) => {
     const wrapClass = [
@@ -191,6 +192,13 @@ export default function HeroSimpleTwoColumn({ data }: HeroSimpleTwoColumnProps) 
           html={subtitleHtml}
           className="text-muted-foreground text-[0.88rem] md:text-[0.92rem] lg:text-[1.1rem] leading-[1.65] mb-4 font-medium"
           data-testid="text-hero-subtitle"
+        />
+      )}
+      {descriptionHtml && (
+        <RichTextContent
+          html={descriptionHtml}
+          className="text-muted-foreground text-[0.88rem] md:text-[0.92rem] lg:text-[1.05rem] leading-[1.65] mb-4"
+          data-testid="text-hero-description"
         />
       )}
       {coerceToText(data.badge) && (
