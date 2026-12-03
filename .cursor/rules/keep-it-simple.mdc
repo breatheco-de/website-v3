@@ -1,9 +1,0 @@
----
-description: Mantener el código simple y minimalista
-alwaysApply: true
----
-- Haz el cambio solo con el diff necesario que resuelva lo pedido. No refactorices lo que no se pidió.
-- No crees helpers, utils ni archivos nuevos innecesarios que pueden ensuciar el código y la legibilidad, algo que es muy específico o de muy pocas líneas es mejor dejarlo inline en vez de intentar globalizarlo. Cuando sea necesario es una buena practica, pero excederse lo hace abrumador. Cosas que cumplan un objetivo fijo
-- No agregues validaciones, try/catch ni defaults defensivos para casos imposibles. Valida solo en los bordes (input de usuario, APIs externas).
-- Antes de crear un archivo nuevo o incluso crear un helper nuevo, busca si ya existe un lugar donde encaje.
-- Sigue los patrones que ya existen en el repo si existen en vez de introducir nuevos.
