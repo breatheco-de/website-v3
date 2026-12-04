@@ -37,7 +37,7 @@ import { entryKeyToPageUrl } from "@/lib/entryKeyToPageUrl";
 import { type EventAttributionEntry } from "@/lib/formatIssueActor";
 import { apiFetch } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, Check, ExternalLink, Github, Loader2, ScrollText, User } from "@/components/icons/inline-icons";
+import { ArrowLeft, Check, ExternalLink, Github, Loader2, ScrollText, User } from "lucide-react";
 
 const EVENT_LOG_PATH = "/private/background-pipeline";
 

@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { IconChevronDown, IconSparkles } from "@tabler/icons-react";
-import { AlertTriangle, Bot, Loader2 } from "@/components/icons/inline-icons";
+import { AlertTriangle, Bot, Loader2 } from "lucide-react";
 import type { McpSetupTabId } from "@/components/mcp/mcpUrlHelpers";
 import {
   SOLVE_WITH_AI_MENU,

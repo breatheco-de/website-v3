@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Loader2 } from "@/components/icons/inline-icons";
+import { Loader2 } from "lucide-react";
 import { IconGitFork, IconFlame, IconArrowLeft } from "@tabler/icons-react";
 import {
   Dialog,

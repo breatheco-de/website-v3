@@ -17,13 +17,6 @@ import {
   REGIONAL_LOCALE_RE,
 } from "@/lib/content-type-routes";
 import { ensureEcommerceProductLookup } from "@/lib/ecommerceProductMap";
-import {
-  ContentTypeDetailRoute as ContentTypeDetail,
-  DatabaseSinglePageRoute as DatabaseSinglePage,
-  PreviewFrameRoute as PreviewFrame,
-  PrivateRouterRoute as PrivateRouter,
-  TemplatePageRoute as TemplatePage,
-} from "@/lib/publicPageChunks";
 import "./i18n";
 
 // Track whether the Vite HMR WebSocket is currently connected.
@@ -86,19 +79,15 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
-// Public routes use preloadableComponent (publicPageChunks), NOT React.lazy.
-// entry-server and main.tsx await each chunk before renderToPipeableStream /
-// hydrateRoot, so the module is already resolved on first render and the
-// component returns synchronously — no Suspense throw, no white flash. React.lazy
-// always suspends one microtask on first mount (it ignores the resolved-thenable
-// tag), which is why it blanks #root during hydration even when preloaded.
-// (ContentTypeDetail, TemplatePage, DatabaseSinglePage, PreviewFrame,
-// PrivateRouter are imported above from @/lib/publicPageChunks.)
+const ContentTypeDetail = lazyWithRetry(() => import("@/pages/ContentTypeDetail"));
+const TemplatePage = lazyWithRetry(() => import("@/pages/page"));
+const DatabaseSinglePage = lazyWithRetry(() => import("@/pages/DatabaseSinglePage"));
 
+const PreviewFrame = lazyWithRetry(() => import("@/pages/PreviewFrame"));
+const PrivateRouter = lazyWithRetry(() => import("@/pages/PrivateRouter"));
 // Admin/editor-only UI — deferred into separate chunks so regular visitors
 // never download them as part of the initial bundle. They are already
 // client-only (inside <ClientOnly>) so no SSR preload is needed.
-// lazyWithRetry is fine here (not on the hydrate critical path).
 const DebugBubble = lazyWithRetry(() =>
   import("@/components/DebugBubble").then((m) => ({ default: m.DebugBubble })),
 );
@@ -185,24 +174,8 @@ function useContentTypeRoutes() {
 function Router() {
   const { routes, isLoading } = useContentTypeRoutes();
 
-  // TEMP diagnostic: magenta = Router Suspense suspended (page chunk / lazy).
-  // Hard refresh — if you see magenta, Suspense is still blanking #root.
-  // If blink with no magenta, cause is elsewhere (loader, sections, CSS).
-  // Remove after the A/B; restore fallback={null}.
   return (
-    <Suspense
-      fallback={
-        <div
-          data-testid="suspense-fallback-diagnostic"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 99999,
-            background: "magenta",
-          }}
-        />
-      }
-    >
+    <Suspense fallback={null}>
       <Switch>
         <Route path="/" component={TemplatePage} />
         <Route path="/en/" component={TemplatePage} />

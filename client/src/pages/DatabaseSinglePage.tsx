@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Loader2 } from "@/components/icons/inline-icons";
+import { Loader2 } from "lucide-react";
 import { IS_SERVER, shouldSuppressFullPageLoader, isSsrHydrateWindow } from "@/lib/initialData";
 import { useLocation } from "wouter";
 import { SectionRenderer } from "@/components/SectionRenderer";

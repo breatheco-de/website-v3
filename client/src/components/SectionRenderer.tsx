@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { AlertTriangle, Link, Loader2, Trash2 } from "@/components/icons/inline-icons";
+import { AlertTriangle, Link, Loader2, Trash2 } from "lucide-react";
 import { useState, useRef, useEffect, lazy, Suspense, useMemo } from "react";
 import { useContentTypesRaw } from "@/hooks/useContentTypes";
 import type { Section, EditOperation, SectionLayout, ResponsiveSpacing, ShowOn, PageSettings } from "@shared/schema";
@@ -541,23 +541,7 @@ function LazySection({ section, index }: { section: Section; index: number }) {
     };
   }, [Component, sectionType, sectionVariant]);
 
-  if (!Component) {
-    // During the initial hydration window, suspend instead of rendering null so
-    // React preserves this section's server-rendered HTML (selective hydration)
-    // rather than deleting it on a null-vs-HTML mismatch. The per-section
-    // <Suspense> boundary in the public render path keeps the suspension local,
-    // so it never bubbles to the router boundary and blanks the page. This is
-    // what lets main.tsx hydrate the shell (navbar) without first awaiting every
-    // above-fold section chunk. After hydration (attribute cleared) we fall back
-    // to the null + useEffect path for client-side navigation / CSR.
-    if (
-      typeof document !== "undefined" &&
-      document.documentElement.hasAttribute("data-ssr-hydrating")
-    ) {
-      throw loadSectionComponent(sectionType, sectionVariant);
-    }
-    return null;
-  }
+  if (!Component) return null;
 
   return <Component key={index} data={section} />;
 }
@@ -1735,15 +1719,9 @@ export function SectionRenderer({ sections, settings, contentType, slug, locale,
                       </EditableSection>
                     </Suspense>
                   ) : (
-                    // Per-section Suspense: an above-fold section whose chunk is
-                    // not cached yet suspends during hydration (see LazySection),
-                    // and React keeps its SSR HTML here instead of blanking the
-                    // whole page at the router boundary.
-                    <Suspense fallback={null}>
-                      <VariableHighlightProvider sectionIndex={index} contentType={contentType} hasSingleVars={!!singleEntry} singleEntry={singleEntry}>
-                        {renderedSection}
-                      </VariableHighlightProvider>
-                    </Suspense>
+                    <VariableHighlightProvider sectionIndex={index} contentType={contentType} hasSingleVars={!!singleEntry} singleEntry={singleEntry}>
+                      {renderedSection}
+                    </VariableHighlightProvider>
                   )}
                 </SectionRenderErrorBoundary>
                 {isEditMode && (

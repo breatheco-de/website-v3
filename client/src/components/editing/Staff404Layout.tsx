@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown } from "@/components/icons/inline-icons";
+import { AlertTriangle, ChevronDown } from "lucide-react";
 import { useSearch } from "wouter";
 import {
   formatRedirectMatchLabel,

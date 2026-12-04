@@ -85,22 +85,17 @@ const rootEl = document.getElementById("root")!;
     // stay client-only (ClientOnly) and are intentionally not preloaded.
     const chunkLoads = resolvePublicPageChunkLoads(path, initialDataPayload);
 
-    // Kick off eager/above-fold section preload in parallel, but do NOT block
-    // hydrateRoot on it. Uncached above-fold sections suspend during hydration
-    // (LazySection) inside their per-section <Suspense>, so React preserves their
-    // SSR HTML while the shell (navbar/dropdowns) hydrates first. This is what
-    // removes the "HTML visible but dead" window driven by waiting on section JS.
+    // Await only eager/above-fold section chunks so hydrateRoot can start sooner.
+    // Below-fold sections stay in the SSR HTML (DeferredSection keeps them visible
+    // during data-ssr-hydrating) and their JS chunks idle-prefetch after hydrate.
     const sectionPreload = preloadSectionsFromInitialData(initialDataPayload, {
       eagerOnly: true,
     });
-    sectionPreload.catch(() => {
-      // Section chunk failed to preload; it loads on demand via LazySection.
-    });
 
-    // Block hydration only on the page shell chunk so the navbar becomes
-    // interactive as soon as possible; sections hydrate progressively after.
+    // Gracefully handle preload failure — hydration still proceeds but may briefly
+    // flash for that route. Better than blocking hydration globally.
     try {
-      await Promise.all(chunkLoads);
+      await Promise.all([...chunkLoads, sectionPreload]);
     } catch {
       // Chunk failed to load; proceed with hydrateRoot anyway.
     }

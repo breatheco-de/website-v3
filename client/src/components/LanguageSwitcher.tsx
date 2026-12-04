@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Globe } from "@/components/icons/inline-icons";
+import { Globe } from "lucide-react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import {

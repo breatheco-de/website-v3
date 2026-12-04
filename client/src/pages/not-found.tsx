@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle } from "@/components/icons/inline-icons";
+import { AlertCircle } from "lucide-react";
 import Staff404Recovery, { Staff404SwitchToEditHint } from "@/components/editing/Staff404Recovery";
 import { useEditModeOptional } from "@/contexts/EditModeContext";
 
