@@ -1,10 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { incrementByHour } from "../../shared/runtime-issues.js";
+import { incrementByHour, utcHourKey } from "../../shared/runtime-issues.js";
 import {
   clampRuntimeIssuesLimit,
   queryRuntimeIssuesForMcp,
   type RuntimeIssueMcpRow,
 } from "./runtime-issues-mcp.js";
+
+function denseByHour(anchor: number, hours: number) {
+  const byHour: Record<string, { total: number; search_referrer: number }> = {};
+  for (let h = 0; h < hours; h++) {
+    byHour[utcHourKey(anchor - h * 3_600_000)] = { total: 1, search_referrer: 1 };
+  }
+  return byHour;
+}
 
 const now = Date.UTC(2026, 8, 21, 12, 0, 0);
 
@@ -152,6 +160,56 @@ describe("queryRuntimeIssuesForMcp", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.issues.map((i) => i.fingerprint)).not.toContain("b");
+  });
+
+  it("limit slices rows but still reports total_matching", () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      row({
+        fingerprint: `n${i}`,
+        path: `/en/missing-${i}`,
+        count: 40 - i,
+        sources: ["human"],
+      }),
+    );
+    const result = queryRuntimeIssuesForMcp(many, {
+      kind: "404",
+      pages_only: true,
+      window_days: 30,
+      limit: 5,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.limit).toBe(5);
+    expect(result.issues).toHaveLength(5);
+    expect(result.total_matching).toBe(40);
+    expect(result.issues[0]?.fingerprint).toBe("n0");
+  });
+
+  it("filters a large UTC byHour corpus quickly even with limit=5", () => {
+    const template = denseByHour(now, 180);
+    const many: RuntimeIssueMcpRow[] = Array.from({ length: 1200 }, (_, i) =>
+      row({
+        fingerprint: `big-${i}`,
+        path: `/en/broken-${i}`,
+        count: 180,
+        byHour: template,
+        sources: ["search_referrer"],
+      }),
+    );
+    const t0 = performance.now();
+    const result = queryRuntimeIssuesForMcp(many, {
+      kind: "404",
+      pages_only: true,
+      window_days: 30,
+      limit: 5,
+      tz: "UTC",
+    });
+    const elapsed = performance.now() - t0;
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.issues).toHaveLength(5);
+    expect(result.total_matching).toBe(1200);
+    expect(elapsed).toBeLessThan(2000);
   });
 });
 

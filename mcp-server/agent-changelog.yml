@@ -5,6 +5,19 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-03"
+    summary: "get_runtime_issues: fix MCP timeouts on large 404 logs"
+    agent_impact:
+      - "get_runtime_issues no longer hangs on ~1k+ matching 404s when limit is small (e.g. 5). Window counting uses a fast UTC path and shared day sets; cmsReferrerCount is attached only to returned rows."
+      - "Semantics unchanged: total_matching is still the full filtered count; path/source/window filters behave the same. Prefer limit=5–25 for briefs; reconnect MCP if a connector cached a failed tool."
+      - "Stress: covered by get_runtime_issues_404 (no harness change)."
+    tools_changed: false
+    paths:
+      - mcp-server/tools/runtime-issues.ts
+      - mcp-server/lib/runtime-issues-mcp.ts
+      - shared/runtime-issues.ts
+      - shared/runtime-issues-list-filters.ts
+      - server/link-index.ts
   - date: "2026-11-26"
     summary: "schema_org: @website refs and site-based Organization / WebSite sections"
     agent_impact:

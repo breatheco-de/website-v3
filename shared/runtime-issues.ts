@@ -371,17 +371,38 @@ export function sumByHourTotals(byHour: ByHour | undefined): number {
   return sum;
 }
 
-export function localYmd(ts: number, timeZone: string): string {
+/** True for UTC aliases agents/staff pass as `tz` (MCP default is UTC). */
+export function isUtcTimeZone(timeZone: string): boolean {
+  const tz = timeZone.trim();
+  return !tz || tz === "UTC" || tz === "Etc/UTC" || tz === "GMT" || tz === "Etc/GMT";
+}
+
+const dateTimeFormatCache = new Map<string, Intl.DateTimeFormat>();
+
+function dateTimeFormatForTz(timeZone: string): Intl.DateTimeFormat | null {
+  const cached = dateTimeFormatCache.get(timeZone);
+  if (cached) return cached;
   try {
-    return new Intl.DateTimeFormat("en-CA", {
+    const fmt = new Intl.DateTimeFormat("en-CA", {
       timeZone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date(ts));
+    });
+    dateTimeFormatCache.set(timeZone, fmt);
+    return fmt;
   } catch {
+    return null;
+  }
+}
+
+export function localYmd(ts: number, timeZone: string): string {
+  if (isUtcTimeZone(timeZone)) {
     return new Date(ts).toISOString().slice(0, 10);
   }
+  const fmt = dateTimeFormatForTz(timeZone);
+  if (fmt) return fmt.format(new Date(ts));
+  return new Date(ts).toISOString().slice(0, 10);
 }
 
 function addCivilDays(ymd: string, delta: number): string {
@@ -390,34 +411,54 @@ function addCivilDays(ymd: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Reuse the same day-set across thousands of windowHitCount calls in one list pass. */
+let dayWindowCache: { key: string; days: Set<string> } | null = null;
+
 export function localDateKeysInWindow(now: number, timeZone: string, windowDays: number): Set<string> {
   const today = localYmd(now, timeZone);
-  const keys = new Set<string>();
   const days = Math.max(1, windowDays);
+  const key = `${timeZone}|${today}|${days}`;
+  if (dayWindowCache?.key === key) return dayWindowCache.days;
+  const keys = new Set<string>();
   for (let i = 0; i < days; i++) {
     keys.add(addCivilDays(today, -i));
   }
+  dayWindowCache = { key, days: keys };
   return keys;
 }
 
+/** Civil day for a UTC hour bucket key (`YYYY-MM-DDTHH`) without Intl when tz is UTC. */
+function ymdForHourKey(hourKey: string, timeZone: string): string | null {
+  if (isUtcTimeZone(timeZone) && hourKey.length >= 10 && hourKey[10] === "T") {
+    return hourKey.slice(0, 10);
+  }
+  const ts = utcHourKeyToMs(hourKey);
+  if (Number.isNaN(ts)) return null;
+  return localYmd(ts, timeZone);
+}
+
+/**
+ * Sum hits inside a civil-day window. Pass `days` when scanning many issues so the
+ * day set is built once (MCP + diagnostics list path).
+ */
 export function windowHitCount(
   issue: { byHour?: ByHour; count: number; lastSeen: number },
   windowDays: number,
   timeZone: string,
   now = Date.now(),
   tag?: string,
+  days?: Set<string>,
 ): number {
-  const days = localDateKeysInWindow(now, timeZone, windowDays);
+  const daySet = days ?? localDateKeysInWindow(now, timeZone, windowDays);
   const byHour = issue.byHour;
   if (!byHour || Object.keys(byHour).length === 0) {
     if (tag && tag !== "total") return 0;
-    return days.has(localYmd(issue.lastSeen, timeZone)) ? issue.count : 0;
+    return daySet.has(localYmd(issue.lastSeen, timeZone)) ? issue.count : 0;
   }
   let sum = 0;
   for (const [hourKey, bucket] of Object.entries(byHour)) {
-    const ts = utcHourKeyToMs(hourKey);
-    if (Number.isNaN(ts)) continue;
-    if (!days.has(localYmd(ts, timeZone))) continue;
+    const day = ymdForHourKey(hourKey, timeZone);
+    if (!day || !daySet.has(day)) continue;
     if (!tag || tag === "total") sum += bucket.total ?? 0;
     else sum += bucket[tag] ?? 0;
   }
@@ -453,10 +494,8 @@ export function aggregateHitsByDay(
       continue;
     }
     for (const [hourKey, bucket] of Object.entries(byHour)) {
-      const ts = utcHourKeyToMs(hourKey);
-      if (Number.isNaN(ts)) continue;
-      const day = localYmd(ts, tz);
-      if (!counts.has(day)) continue;
+      const day = ymdForHourKey(hourKey, tz);
+      if (!day || !counts.has(day)) continue;
       const n = !tag ? (bucket.total ?? 0) : (bucket[tag] ?? 0);
       counts.set(day, (counts.get(day) ?? 0) + n);
     }
