@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { IconCopy, IconCrown, IconGitFork, IconShare, IconX } from "@tabler/icons-react";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons/inline-icons";
 import { useToast } from "@/hooks/use-toast";
 import { useContentTypes, useContentTypesRaw } from "@/hooks/useContentTypes";
 import {

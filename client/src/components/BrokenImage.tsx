@@ -1,5 +1,5 @@
 import React from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff } from "@/components/icons/inline-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 

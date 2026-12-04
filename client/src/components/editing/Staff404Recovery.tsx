@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons/inline-icons";
 import { isDebugModeActive } from "@/hooks/useDebugAuth";
 import { useEnterVisualEditMode } from "@/hooks/useEnterVisualEditMode";
 import { useEditModeOptional } from "@/contexts/EditModeContext";

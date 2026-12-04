@@ -8,7 +8,7 @@ import {
   Loader2,
   RefreshCw,
   Route,
-} from "lucide-react";
+} from "@/components/icons/inline-icons";
 import { Button } from "@/components/ui/button";
 import {
   staff404ActionCopy,

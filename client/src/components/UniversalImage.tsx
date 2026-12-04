@@ -8,7 +8,7 @@ import { useSectionContext } from "@/contexts/SectionContext";
 import { useEditModeOptional } from "@/contexts/EditModeContext";
 import { useContentTypes } from "@/hooks/useContentTypes";
 import { detectContentInfo } from "@/components/DebugBubble/utils/debugHelpers";
-import { Pencil, CheckCircle2, Clock, AlertCircle, Unlink, ExternalLink, ShieldCheck, Shield, ChevronDown } from "lucide-react";
+import { Pencil, CheckCircle2, Clock, AlertCircle, Unlink, ExternalLink, ShieldCheck, Shield, ChevronDown } from "@/components/icons/inline-icons";
 import { editContent } from "@/lib/contentApi";
 import { emitContentUpdated } from "@/lib/contentEvents";
 import { resolveTemplateFallback } from "@/lib/variable-manager";

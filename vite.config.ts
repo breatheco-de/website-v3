@@ -187,6 +187,13 @@ export default defineConfig(async () => ({
     rolldownOptions: {
       output: {
         manualChunks(id) {
+          // Vite's __vitePreload helper is a shared virtual module used by every
+          // dynamic import. Rolldown otherwise co-locates it inside the first big
+          // manualChunk (lucide), which forces the entry to statically import that
+          // whole ~520 KB chunk just to get the helper — putting all of lucide on
+          // the hydration critical path even when no critical module imports an
+          // icon. Pin the helper to its own tiny chunk (kept in the modulePreload
+          // allowlist below) so lucide stays dynamic-only / off the critical path.
           // Every group below pulls its dependencies in with it, so a group for an
           // admin-only library also captures any shared module it depends on, and
           // every public page then downloads the whole group. That is why there
@@ -235,6 +242,35 @@ export default defineConfig(async () => ({
             return 'date';
           }
         },
+        // Client build: use rolldown's native advancedChunks instead of the
+        // rollup-compat manualChunks above (which it ignores for this build when
+        // advancedChunks is set). Reason: rolldown refuses to let manualChunks
+        // relocate its injected __vitePreload helper (\0vite/preload-helper.js) and
+        // co-locates it in the most-connected chunk (lucide), forcing the entry +
+        // page chunks to statically import the whole ~520 KB icon chunk just to get
+        // the helper — putting all of lucide on the hydration critical path even
+        // though no critical module imports an icon. advancedChunks groups ARE
+        // honored for the helper, so we pin it to its own tiny chunk and mirror the
+        // manualChunks vendor groups here (one `lucide` group keeps all icons in a
+        // single chunk — no per-icon 429 fan-out). SSR build keeps manualChunks.
+        advancedChunks: isSsrBuild
+          ? undefined
+          : {
+              // Patterns follow rolldown's documented form: no leading [\\/]
+              // anchor before node_modules (the anchored form the manualChunks
+              // above uses silently fails to match here). Priorities keep the
+              // helper and react ahead of the broader library groups.
+              groups: [
+                { name: "vite-preload", test: /vite[\\/]preload-helper/, priority: 100 },
+                { name: "react-vendor", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 50 },
+                { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/, priority: 40 },
+                { name: "icons-react", test: /node_modules[\\/]react-icons[\\/]/, priority: 40 },
+                { name: "lucide", test: /node_modules[\\/]lucide-react[\\/]/, priority: 40 },
+                { name: "i18n", test: /node_modules[\\/](i18next|react-i18next)[\\/]/, priority: 40 },
+                { name: "forms", test: /node_modules[\\/](zod|react-hook-form|@hookform[\\/]resolvers)[\\/]/, priority: 40 },
+                { name: "date", test: /node_modules[\\/](date-fns|react-day-picker)[\\/]/, priority: 40 },
+              ],
+            },
       },
     },
   },

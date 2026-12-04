@@ -1,4 +1,4 @@
-import { Megaphone } from "lucide-react";
+import { Megaphone } from "@/components/icons/inline-icons";
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { getIcon } from "@/lib/icons";
 import type { MarqueeMessage } from "@/components/menus";

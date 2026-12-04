@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Clock, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, Clock, Loader2, RefreshCw } from "@/components/icons/inline-icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

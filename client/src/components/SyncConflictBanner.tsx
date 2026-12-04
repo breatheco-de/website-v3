@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Github } from "lucide-react";
+import { AlertTriangle, Github } from "@/components/icons/inline-icons";
 import { useSyncOptional } from "@/contexts/SyncContext";
 
 // Custom event to open the sync modal in DebugBubble
