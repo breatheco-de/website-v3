@@ -71,13 +71,14 @@ export function createTrajectoryRegistry(opts: {
   >();
 
   const store = new Map<string, RegisteredTool>();
-  const inner = {
-    tool: (
-      name: string,
-      _desc: string,
-      _shape: unknown,
-      h: (args: Record<string, unknown>) => Promise<unknown>,
-    ) => {
+  type FakeToolFn = (
+    name: string,
+    desc: string,
+    shape: unknown,
+    h: (args: Record<string, unknown>) => Promise<unknown>,
+  ) => unknown;
+  const fake: { tool: FakeToolFn } = {
+    tool: (name, _desc, _shape, h) => {
       const entry: RegisteredTool = {
         name,
         handler: h,
@@ -88,9 +89,9 @@ export function createTrajectoryRegistry(opts: {
       tools.set(name, entry);
       return {};
     },
-  } as unknown as McpServer;
+  };
 
-  applyToolCatalogFilter(inner, null, {
+  applyToolCatalogFilter(fake as unknown as McpServer, null, {
     requireIdentityOnMutate: opts.requireIdentityOnMutate !== false,
     mcpToken: opts.mcpToken,
   });
@@ -103,7 +104,7 @@ export function createTrajectoryRegistry(opts: {
     }) => Promise<unknown> | unknown,
   ): void {
     pendingBodies.set(name, body);
-    inner.tool(
+    fake.tool(
       name,
       `trajectory stub ${name}`,
       baseShape,

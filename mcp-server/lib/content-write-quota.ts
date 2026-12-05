@@ -68,8 +68,8 @@ export async function checkContentWriteQuota(opts: {
     },
     opts.site,
   );
-  if ("failOpen" in result && result.failOpen) return null;
   if (result.ok) return null;
+  if ("failOpen" in result) return null;
   const block = result.block;
   const retry = typeof block.retry_after_seconds === "number" ? block.retry_after_seconds : 60;
   return fail(
