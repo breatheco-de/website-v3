@@ -1456,6 +1456,32 @@ variant_props:
             sms_usa_only:
               type: boolean
               required: false
+            sms_countries:
+              type: array
+              required: false
+              items:
+                type:
+                  type: string
+                  required: true
+            sms_countries_mode:
+              type: string
+              required: false
+              options:
+                - include
+                - exclude
+            whatsapp_countries:
+              type: array
+              required: false
+              items:
+                type:
+                  type: string
+                  required: true
+            whatsapp_countries_mode:
+              type: string
+              required: false
+              options:
+                - include
+                - exclude
         show_terms:
           type: boolean
           required: false
@@ -2893,6 +2919,32 @@ variant_props:
                 sms_usa_only:
                   type: boolean
                   required: false
+                sms_countries:
+                  type: array
+                  required: false
+                  items:
+                    type:
+                      type: string
+                      required: true
+                sms_countries_mode:
+                  type: string
+                  required: false
+                  options:
+                    - include
+                    - exclude
+                whatsapp_countries:
+                  type: array
+                  required: false
+                  items:
+                    type:
+                      type: string
+                      required: true
+                whatsapp_countries_mode:
+                  type: string
+                  required: false
+                  options:
+                    - include
+                    - exclude
             show_terms:
               type: boolean
               required: false
@@ -3857,6 +3909,9 @@ variant_props:
     subtitle:
       type: string
       required: false
+    description:
+      type: string
+      required: false
     badge:
       type: string
       required: false
@@ -4065,6 +4120,9 @@ variant_props:
     subtitle:
       type: string
       required: false
+    description:
+      type: string
+      required: false
     badge:
       type: string
       required: false
@@ -4074,6 +4132,65 @@ variant_props:
     image_alt:
       type: string
       required: false
+    image_object_fit:
+      type: string
+      required: false
+    image_object_position:
+      type: string
+      required: false
+    video:
+      type: object
+      required: false
+      properties:
+        url:
+          type: string
+          required: false
+        ratio:
+          type: string
+          required: false
+        mobile_ratio:
+          type: string
+          required: false
+        width:
+          type: string
+          required: false
+        muted:
+          type: boolean
+          required: false
+        autoplay:
+          type: boolean
+          required: false
+        loop:
+          type: boolean
+          required: false
+        preview_image_url:
+          type: string
+          required: false
+        with_shadow_border:
+          type: boolean
+          required: false
+        open_modal_on_click:
+          type: boolean
+          required: false
+        show_controls_on_autoplay:
+          type: boolean
+          required: false
+        overlay_on_muted:
+          type: object
+          required: false
+          properties:
+            title:
+              type: string
+              required: false
+            subtitle:
+              type: string
+              required: false
+            icon:
+              type: string
+              required: false
+            restart_video_on_click:
+              type: boolean
+              required: false
     cta_buttons:
       type: array
       required: false
@@ -4114,6 +4231,22 @@ variant_props:
     background:
       type: string
       required: false
+    media_at_right:
+      type: boolean
+      required: false
+    proportions:
+      type: array
+      required: false
+    proportions_percentage:
+      type: array
+      required: false
+    alignment:
+      type: string
+      required: false
+      options:
+        - start
+        - center
+        - end
   workshop:
     back_label:
       type: string

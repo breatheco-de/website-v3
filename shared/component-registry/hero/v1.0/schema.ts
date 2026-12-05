@@ -237,6 +237,7 @@ export const heroSimpleTwoColumnSchema = z.object({
   variant: z.literal("simpleTwoColumn"),
   title: z.string(),
   subtitle: z.string().optional(),
+  description: z.string().optional(),
   badge: z.string().optional(),
   image: z.union([
     z.object({ src: z.string(), alt: z.string() }),
@@ -289,11 +290,22 @@ export const heroTwoColumnSchema = z.object({
   variant: z.literal("twoColumn"),
   title: z.string(),
   subtitle: z.string().optional(),
+  description: z.string().optional(),
   badge: z.string().optional(),
-  image: z.string().optional(),
+  image: z.union([
+    z.object({ src: z.string(), alt: z.string() }),
+    z.string(),
+  ]).optional(),
   image_alt: z.string().optional(),
+  image_object_fit: z.string().optional(),
+  image_object_position: z.string().optional(),
+  video: videoConfigSchema.optional(),
   cta_buttons: z.array(ctaButtonSchema).optional(),
   background: z.string().optional(),
+  media_at_right: z.boolean().optional(),
+  proportions: z.tuple([z.number(), z.number()]).optional(),
+  proportions_percentage: z.tuple([z.number(), z.number()]).optional(),
+  alignment: z.enum(["start", "center", "end"]).optional(),
 }).passthrough();
 
 export const heroCourseSchema = z.object({

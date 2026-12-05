@@ -7,6 +7,7 @@ import {
   SOURCE_LABELS,
   windowHitCount,
   hasQueryAttribution,
+  localDateKeysInWindow,
   type ByHour,
   type RuntimeQueryAttribution,
   type RuntimeSourceTag,
@@ -86,17 +87,32 @@ export function windowedSourceTags(
   });
 }
 
+export type FilterRuntimeIssuesOptions = {
+  /**
+   * When true, `issue.count` is already the windowed total (from applyRuntimeIssueView).
+   * Skips a full byHour recount for the window gate — still recounts for source tags.
+   */
+  trustWindowedCount?: boolean;
+  /** Shared civil-day set for the window (optional; computed once when omitted). */
+  daySet?: Set<string>;
+};
+
 export function filterRuntimeIssues<T extends RuntimeIssueFilterRow>(
   issues: T[],
   filters: RuntimeIssueFilters,
+  opts?: FilterRuntimeIssuesOptions,
 ): T[] {
   const pathNeedle = filters.pathQuery.trim().toLowerCase();
   const referrerNeedle = filters.referrerQuery.trim().toLowerCase();
   const now = filters.now ?? Date.now();
   const tz = filters.tz || "UTC";
   const windowDays = filters.windowDays || 30;
+  const daySet = opts?.daySet ?? localDateKeysInWindow(now, tz, windowDays);
+  const trustCount = opts?.trustWindowedCount === true;
   return issues.filter((issue) => {
-    const windowTotal = windowHitCount(issue, windowDays, tz, now);
+    const windowTotal = trustCount
+      ? issue.count
+      : windowHitCount(issue, windowDays, tz, now, undefined, daySet);
     if (windowTotal <= 0) return false;
     if (filters.pagesOnly && isAssetPath(issue.path)) {
       return false;
@@ -110,7 +126,7 @@ export function filterRuntimeIssues<T extends RuntimeIssueFilterRow>(
       return false;
     }
     if (filters.source !== FILTER_ALL && filters.source) {
-      if (windowHitCount(issue, windowDays, tz, now, filters.source) <= 0) return false;
+      if (windowHitCount(issue, windowDays, tz, now, filters.source, daySet) <= 0) return false;
     }
     if (filters.queryParamsOnly && !hasQueryAttribution(issue.queryAttribution)) return false;
     return true;
@@ -142,10 +158,17 @@ export function applyRuntimeIssueView<T extends RuntimeIssueFilterRow>(
   const now = filters.now ?? Date.now();
   const tz = filters.tz || "UTC";
   const windowDays = filters.windowDays || 30;
-  const mapped = issues.map((issue) => ({
-    ...issue,
-    count: windowHitCount(issue, windowDays, tz, now),
-    count30: windowHitCount(issue, 30, tz, now),
-  }));
-  return sortRuntimeIssues(filterRuntimeIssues(mapped, filters), sortKey, sortDir);
+  const daySet = localDateKeysInWindow(now, tz, windowDays);
+  const daySet30 = windowDays === 30 ? daySet : localDateKeysInWindow(now, tz, 30);
+  const mapped = issues.map((issue) => {
+    const count = windowHitCount(issue, windowDays, tz, now, undefined, daySet);
+    const count30 =
+      windowDays === 30 ? count : windowHitCount(issue, 30, tz, now, undefined, daySet30);
+    return { ...issue, count, count30 };
+  });
+  return sortRuntimeIssues(
+    filterRuntimeIssues(mapped, filters, { trustWindowedCount: true, daySet }),
+    sortKey,
+    sortDir,
+  );
 }
