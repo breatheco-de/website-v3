@@ -1,4 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./bootstrap-seal", () => ({
+  isBootstrapOpen: vi.fn(() => false),
+}));
+
 import {
   getStaffGitHubLoginStatus,
   isConnectionTokenStaffAllowEnvSet,
@@ -8,6 +13,7 @@ import {
   isSuspiciousPublicSiteHost,
   parseStaffSiteUrl,
 } from "./staff-github-login";
+import { isBootstrapOpen } from "./bootstrap-seal";
 
 const ENV_KEYS = [
   "SITE_URL",
@@ -70,6 +76,7 @@ describe("staff-github-login", () => {
     const prevMode = process.env.WEBLIFY_MODE;
     delete process.env.WEBLIFY_MODE;
     process.env.NODE_ENV = "test";
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
 
     expect(isConnectionTokenStaffAllowed()).toBe(true);
 
@@ -84,6 +91,9 @@ describe("staff-github-login", () => {
     process.env.NODE_ENV = "production";
     expect(isConnectionTokenStaffAllowed()).toBe(false);
 
+    vi.mocked(isBootstrapOpen).mockReturnValue(true);
+    expect(isConnectionTokenStaffAllowed()).toBe(true);
+
     if (prevNode === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = prevNode;
     if (prevMode === undefined) delete process.env.WEBLIFY_MODE;
@@ -91,6 +101,7 @@ describe("staff-github-login", () => {
   });
 
   it("getStaffGitHubLoginStatus omits loopback callback and flags tunnels", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     setAppEnv();
     process.env.SITE_URL = "http://localhost:5050";
     let status = getStaffGitHubLoginStatus();

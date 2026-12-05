@@ -86,6 +86,7 @@ const WRITE_ACTIONS = new Set<ProposalUpdateAction>([
   "set_outcome_lesson",
   "retire",
   "unretire",
+  "request_review",
 ]);
 
 const OUTCOME_ACTIONS = new Set<ProposalUpdateAction>(["review_outcome", "set_outcome_lesson"]);
@@ -117,6 +118,7 @@ const ALL_ACTIONS = new Set<ProposalUpdateAction>([
   "revert",
   "retire",
   "unretire",
+  "request_review",
 ]);
 
 export function registerProposalRoutes(app: Express): void {
@@ -413,8 +415,9 @@ export function registerProposalRoutes(app: Express): void {
     const content_type_strategies = svc.contentTypeStrategiesFor(fresh);
     const refs = svc.referencedProposals(fresh);
     const idea_retire = svc.ideaRetireState(fresh);
+    const summary = toProposalSummary(fresh);
     res.json({
-      proposal: fresh,
+      proposal: { ...fresh, attention: summary.attention },
       review_context,
       ...(content_type_strategies ? { content_type_strategies } : {}),
       ...(idea_retire ? { idea_retire } : {}),
@@ -573,6 +576,41 @@ export function registerProposalRoutes(app: Express): void {
       }
     }
 
+    if (action === "request_review") {
+      if (actor?.type === "mcp") {
+        res.status(403).json({
+          ok: false,
+          code: "ui_only",
+          error: "Ask for Review is a staff UI action — agents cannot request it.",
+        });
+        return;
+      }
+      const svcPeek = siteService(req, res);
+      if (!svcPeek) return;
+      const current = svcPeek.get(req.params.id);
+      if (!current) {
+        res.status(404).json({ ok: false, code: "not_found", error: "Proposal not found" });
+        return;
+      }
+      const username = auth.username || auth.actor;
+      const isProposer =
+        current.proposer_username.trim().toLowerCase() === username.trim().toLowerCase();
+      const canAsk =
+        isProposer ||
+        (Boolean(auth.username) &&
+          (userStore.hasCapability(auth.username!, "proposals_create") ||
+            userStore.hasCapability(auth.username!, "proposals_review")));
+      if (!canAsk) {
+        res.status(403).json({
+          ok: false,
+          code: "forbidden",
+          error:
+            "Only the proposer or staff with proposals_create / proposals_review can ask for a review.",
+        });
+        return;
+      }
+    }
+
     if (OUTCOME_ACTIONS.has(action)) {
       if (actor?.type === "mcp") {
         res.status(403).json({
@@ -626,7 +664,12 @@ export function registerProposalRoutes(app: Express): void {
     ) {
       asStaff = actor?.type !== "mcp";
     }
-    if (action === "escalate" || action === "deescalate" || OUTCOME_ACTIONS.has(action)) {
+    if (
+      action === "escalate" ||
+      action === "deescalate" ||
+      action === "request_review" ||
+      OUTCOME_ACTIONS.has(action)
+    ) {
       asStaff = true;
     }
     if (action === "withdraw") {
@@ -795,7 +838,9 @@ export function registerProposalRoutes(app: Express): void {
               result.code === "not_proposer" ||
               result.code === "withdraw_disabled" ||
               result.code === "steward_ui_only" ||
+              result.code === "ui_only" ||
               result.code === "escalated" ||
+              result.code === "forbidden" ||
               result.code === "four_eyes_co_author"
             ? 403
             : result.code === "proposal_exists" ||
@@ -821,7 +866,10 @@ export function registerProposalRoutes(app: Express): void {
                 result.code === "idea_already_implemented" ||
                 result.code === "robots_change_on_publish" ||
                 result.code === "agent_apply_unrequested_page_fields" ||
-                result.code === "agent_apply_drops_live_values"
+                result.code === "agent_apply_drops_live_values" ||
+                result.code === "cooldown" ||
+                result.code === "not_ready" ||
+                result.code === "no_webhook_subscription"
               ? 409
               : result.code === "text_limits_exceeded"
                 ? 422

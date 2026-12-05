@@ -25,7 +25,8 @@ export type AdmissionErrorCode =
   | "staff_identity_ambiguous"
   | "staff_not_pre_registered"
   | "staff_no_role"
-  | "staff_previously_deleted";
+  | "staff_previously_deleted"
+  | "bootstrap_sealed";
 
 export interface AdmissionOk {
   ok: true;

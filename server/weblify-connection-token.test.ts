@@ -1,3 +1,6 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./user-store", () => ({
@@ -34,10 +37,15 @@ import {
   WEBLIFY_OWNER_PACK_ROLES,
   ensureConnectionTokenOwner,
 } from "./weblify-connection-token";
+import { resetPathCaches, setProjectRootForTests } from "@shared/paths";
+
+let tmpRoot: string;
 
 describe("ensureConnectionTokenOwner", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wfy-token-"));
+    setProjectRootForTests(tmpRoot);
     delete process.env.WEBLIFY_CONNECTION_OWNER;
     vi.mocked(userStore.getOrCreateStaffUserId).mockReturnValue("dev-alice");
     vi.mocked(userStore.renameUser).mockReturnValue({ ok: true });
@@ -45,6 +53,9 @@ describe("ensureConnectionTokenOwner", () => {
 
   afterEach(() => {
     delete process.env.WEBLIFY_CONNECTION_OWNER;
+    resetPathCaches();
+    setProjectRootForTests(null);
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   it("throws when owner file/env missing", () => {
@@ -82,6 +93,8 @@ describe("resolveOwnedStaffSession connection token", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wfy-token-"));
+    setProjectRootForTests(tmpRoot);
     delete process.env.WEBLIFY_CONNECTION_TOKEN;
     delete process.env.WEBLIFY_CONNECTION_OWNER;
     delete process.env.WEBLIFY_PROJECT_ROOT;
@@ -95,6 +108,9 @@ describe("resolveOwnedStaffSession connection token", () => {
   afterEach(() => {
     delete process.env.WEBLIFY_CONNECTION_TOKEN;
     delete process.env.WEBLIFY_CONNECTION_OWNER;
+    resetPathCaches();
+    setProjectRootForTests(null);
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
   it("accepts matching connection token when allowed and owner set", async () => {

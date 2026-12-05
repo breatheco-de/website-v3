@@ -534,7 +534,12 @@ export function registerAiRoutes(app: Express): void {
       });
     } catch (err) {
       log.error({ err: err }, "[Chat Message] Error:");
-      res.status(500).json({ error: "Failed to process message" });
+      const message = err instanceof Error ? err.message : String(err);
+      const llmUnavailable = /api key|not configured|openrouter|unauthorized/i.test(message);
+      res.status(500).json({
+        error: "Failed to process message",
+        ...(llmUnavailable ? { code: "llm_unavailable" } : {}),
+      });
     }
   });
 

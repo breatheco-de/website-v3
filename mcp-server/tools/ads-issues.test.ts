@@ -4,7 +4,7 @@ import type { CatalogGrant } from "../lib/tool-catalog.js";
 
 vi.mock("../lib/content.js", () => ({ resolveSiteContext: () => ({ ok: true, domain: "4geeks.com" }) }));
 vi.mock("../lib/loopback.js", () => ({ buildLoopbackHeaders: () => ({ "Content-Type": "application/json" }) }));
-vi.mock("../lib/auth.js", () => ({ denyResponse: (cap: string) => ({ content: [{ text: JSON.stringify({ success: false, code: "denied", cap }) }] }) }));
+vi.mock("../lib/auth.js", () => ({ denyResponse: async (cap: string) => ({ content: [{ text: JSON.stringify({ success: false, code: "denied", cap }) }] }) }));
 
 const { registerAdsIssueTools, adsIssueActionMeta } = await import("./ads-issues");
 

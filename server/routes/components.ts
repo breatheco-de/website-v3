@@ -138,6 +138,7 @@ import {
   getDirectory,
 } from "../content-types";
 import { attachedOverlayStructureError, isEntryDetached, isSharedLayoutType } from "../shared-layout-entry";
+import { withStructureIntervenors } from "../staff-intervenors";
 import { checkDeprecatedFileWrite, deprecatedErrorInfo } from "../deprecated-field-guard";
 import {
   resolveCommonTemplatePath,
@@ -1534,6 +1535,10 @@ export function registerComponentsRoutes(app: Express): void {
               res.status(400).json({
                 code: "attached_draft_structure",
                 error: `${structureErr} Drafts of posts that use the shared template may only change fields.`,
+                details: withStructureIntervenors(
+                  { layout_owner: "shared_template" },
+                  variantType,
+                ),
               });
               return;
             }

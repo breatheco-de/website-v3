@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { IconChevronDown, IconChevronRight, IconExternalLink } from "@tabler/icons-react";
-import { FileText } from "lucide-react";
+import { CircleCheck, FileText, Pencil } from "lucide-react";
 import { DataSet, Timeline } from "vis-timeline/standalone";
 import type { DataItem, TimelineOptions } from "vis-timeline/standalone";
 import "vis-timeline/styles/vis-timeline-graph2d.min.css";
 import "@/components/pipeline/EventTimeline.css";
 import {
   CONTENT_UPDATE_WINDOW_MS,
+  type ContentUpdateKind,
   type ContentUpdateTimelineItem,
 } from "@/components/content/buildContentUpdateTimelineItems";
 import {
@@ -167,9 +168,18 @@ function truncateLabel(title: string, max = 28): string {
   return `${t.slice(0, max - 1)}…`;
 }
 
+/** Lucide CircleCheck / Pencil strokes for the 18px fallback slot. */
+const KIND_ICON_SVG: Record<ContentUpdateKind, string> = {
+  published:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+  updated:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>',
+};
+
 type TimelineChipItem = DataItem & {
   id: string;
   activityLabel: string;
+  kind: ContentUpdateKind;
 };
 
 function itemContentElement(item: TimelineChipItem): HTMLElement {
@@ -177,10 +187,9 @@ function itemContentElement(item: TimelineChipItem): HTMLElement {
   root.className = "event-timeline-item";
 
   const fallback = document.createElement("span");
-  fallback.className = "event-timeline-item__fallback";
+  fallback.className = `event-timeline-item__fallback event-timeline-item__fallback--${item.kind}`;
   fallback.setAttribute("aria-hidden", "true");
-  fallback.innerHTML =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
+  fallback.innerHTML = KIND_ICON_SVG[item.kind] ?? KIND_ICON_SVG.updated;
   root.appendChild(fallback);
 
   const badge = document.createElement("span");
@@ -199,12 +208,14 @@ export function layoutContentUpdateItems(
     .sort((a, b) => a.updatedAtMs - b.updatedAtMs)
     .map((item) => {
       const activityLabel = truncateLabel(item.title);
+      const kindWord = item.kind === "published" ? "Published" : "Updated";
       return {
         id: item.id,
         start: item.updatedAtMs,
         type: "box" as const,
-        title: `${item.title} · ${formatHoverTime(item.updatedAtMs)}`,
+        title: `${item.title} · ${kindWord} ${formatHoverTime(item.updatedAtMs)}`,
         activityLabel,
+        kind: item.kind,
         content: "",
       };
     });
@@ -340,15 +351,29 @@ export function ContentUpdateTimeline({
     >
       <div className="flex flex-col gap-1 px-6 py-2.5 bg-foreground text-background">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className="text-xs leading-relaxed max-w-3xl text-background/90" data-testid="text-content-update-timeline-help">
-            <span className="font-medium text-background">
-              {items.length} {items.length === 1 ? "entry has" : "entries have"} been updated or
-              published in the past 2 weeks
-            </span>
-            {" — "}
-            based on editorial <code className="font-mono text-[10px]">updated_at</code>{" "}
-            (content change), not first publish and not Git.
-          </p>
+          <div className="flex flex-col gap-1 max-w-3xl">
+            <p className="text-xs leading-relaxed text-background/90" data-testid="text-content-update-timeline-help">
+              <span className="font-medium text-background">
+                {items.length} {items.length === 1 ? "entry has" : "entries have"} a content change
+                in the past 2 weeks
+              </span>
+              {" — "}
+              one chip per entry at its editorial last-modified time.
+            </p>
+            <p
+              className="text-[11px] leading-relaxed text-background/75 flex flex-wrap items-center gap-x-3 gap-y-1"
+              data-testid="text-content-update-timeline-legend"
+            >
+              <span className="inline-flex items-center gap-1">
+                <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                Published (same day as first go-live)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                Updated (edited on a later day)
+              </span>
+            </p>
+          </div>
           <button
             type="button"
             className="inline-flex items-center gap-0.5 text-[11px] text-background/80 hover:text-background shrink-0"

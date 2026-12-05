@@ -31,6 +31,8 @@ const log = child({ module: "event-webhooks" });
 export const EVENT_WEBHOOK_ALLOWLIST = [
   "proposal_created",
   "proposal_revised",
+  /** Staff UI “Ask for Review” — peer wake-up next to create/revise for discoverability. */
+  "proposal_review_requested",
   "proposal_applied_progress",
   "proposal_finished",
   "proposal_acknowledged",
@@ -1453,6 +1455,7 @@ const WEBHOOK_PAYLOAD_PASSTHROUGH: Partial<Record<EventWebhookAllowlistedType, r
     "blocker_author",
     "blocker_author_actor_type",
   ],
+  proposal_review_requested: ["attention", "open_blocker_count", "kind", "blocker_id"],
   // No personal data: the CRM gets the lead; the alert only points at it.
   lead_delivery_failed: [
     "submission_id",

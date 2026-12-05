@@ -198,6 +198,42 @@ export function buildProposalBadOutcomePrompt(p: ProposalBadOutcomePromptInput):
   });
 }
 
+export type ProposalBlockerExplainPromptInput = {
+  proposalId: string;
+  title: string;
+  kind: string;
+  status: string;
+  blockerId: number | string;
+  blockerStatus: string;
+  staffSummary?: string | null;
+  body: string;
+  authorLine: string;
+};
+
+export function buildProposalBlockerExplainPrompt(input: ProposalBlockerExplainPromptInput): string {
+  const mcpUrl = typeof window !== "undefined" ? getMcpServerUrl() : "/mcp";
+  const staff = input.staffSummary?.trim();
+  const technical = input.body.trim();
+
+  return renderAskAgentPrompt("proposal-blocker-explain", {
+    proposal_id: input.proposalId,
+    title: input.title,
+    kind: input.kind,
+    status: input.status,
+    blocker_id: String(input.blockerId),
+    blocker_status: input.blockerStatus,
+    staff_summary: staff || "(none — note was written for agents)",
+    technical_body:
+      technical && (!staff || technical !== staff)
+        ? technical
+        : staff
+          ? "(same as staff summary)"
+          : technical || "(empty)",
+    author_line: input.authorLine.trim() || "unknown",
+    mcp_url: mcpUrl,
+  });
+}
+
 const SECTION_HEADING_KEYS = ["title", "heading", "headline"] as const;
 const SECTION_HEADING_MAX = 80;
 

@@ -3509,6 +3509,70 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
+  api.get(app, "/api/admin/ai/chat-setup", { rate: "staffWrite" }, async (req, res) => {
+    try {
+      const auth = await requireAdminAuth(req, res);
+      if (!auth.authorized) return;
+
+      const conversationStore = await getConversationStore(res);
+      const knowledge = await conversationStore.getAllKnowledge();
+      const llmConfig = loadSiteLLMConfig(res);
+
+      const provider =
+        typeof llmConfig.provider === "object" && llmConfig.provider !== null
+          ? (llmConfig.provider as Record<string, string>)
+          : {};
+      const apiKeyEnv = provider.api_key_env || "OPENROUTER_API_KEY";
+      const { resolveApiKeyConfigured, buildChatSetupStatus } = await import("../ai/chat-setup-status");
+
+      const modelObj =
+        typeof llmConfig.model === "object" && llmConfig.model !== null
+          ? (llmConfig.model as Record<string, string>)
+          : null;
+      const modelDefault = modelObj
+        ? modelObj.default || ""
+        : typeof llmConfig.model === "string"
+          ? llmConfig.model
+          : "";
+      const modelChat = modelObj?.chat || "";
+
+      const chatBubble =
+        typeof llmConfig.chat_bubble === "object" && llmConfig.chat_bubble !== null
+          ? (llmConfig.chat_bubble as Record<string, unknown>)
+          : {};
+      const agentName =
+        typeof chatBubble.agent_name === "string" ? chatBubble.agent_name : "";
+
+      const customKnowledge = knowledge.custom_knowledge;
+      const customKnowledgeCount = Array.isArray(customKnowledge) ? customKnowledge.length : 0;
+
+      const status = buildChatSetupStatus({
+        apiKeyEnv,
+        apiKeyConfigured: resolveApiKeyConfigured(apiKeyEnv),
+        modelDefault,
+        modelChat,
+        agentName,
+        promptRole:
+          (typeof knowledge.prompt_role === "string" ? knowledge.prompt_role : "") ||
+          (typeof llmConfig.prompt_role === "string" ? llmConfig.prompt_role : ""),
+        promptPersonality:
+          (typeof knowledge.prompt_personality === "string" ? knowledge.prompt_personality : "") ||
+          (typeof llmConfig.prompt_personality === "string" ? llmConfig.prompt_personality : ""),
+        promptInstructions:
+          (typeof knowledge.prompt_instructions === "string" ? knowledge.prompt_instructions : "") ||
+          (typeof llmConfig.prompt_instructions === "string" ? llmConfig.prompt_instructions : ""),
+        systemPrompt:
+          typeof knowledge.system_prompt === "string" ? knowledge.system_prompt : null,
+        customKnowledgeCount,
+      });
+
+      res.json(status);
+    } catch (err) {
+      log.error({ err }, "[AI chat-setup GET] Error:");
+      res.status(500).json({ error: "Failed to load chat setup status" });
+    }
+  });
+
   app.get("/api/admin/ai/knowledge", async (req, res) => {
     try {
       const auth = await requireAdminAuth(req, res);

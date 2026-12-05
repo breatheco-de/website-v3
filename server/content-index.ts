@@ -1,5 +1,6 @@
 
 import fs from "fs";
+import { getProjectRoot } from "@shared/paths";
 import { getDefaultContentRoot, getDefaultContentFolder } from "./site-config";
 import path from "path";
 import yaml from "js-yaml";
@@ -217,14 +218,15 @@ export class ContentIndex {
 
   /** Absolute path to the content root folder (e.g. /home/user/project/content). */
   readonly contentRoot: string;
-  /** Relative path from process.cwd() (e.g. "content" or "4geeks-com"). */
+  /** Relative path from project root (e.g. "content" or "site_example-com"). */
   readonly contentRootName: string;
   private readonly database: DatabaseManager;
 
   constructor(contentFolder?: string, database?: DatabaseManager) {
     const folder = contentFolder || getDefaultContentFolder();
-    this.contentRoot = path.isAbsolute(folder) ? folder : path.join(process.cwd(), folder);
-    this.contentRootName = path.relative(process.cwd(), this.contentRoot);
+    const projectRoot = getProjectRoot();
+    this.contentRoot = path.isAbsolute(folder) ? folder : path.join(projectRoot, folder);
+    this.contentRootName = path.relative(projectRoot, this.contentRoot);
     this.database = database ?? databaseManager;
   }
 

@@ -1,16 +1,14 @@
-import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import {
   LEGACY_CONNECTION_TOKEN_OWNER,
   isConnectionTokenBootstrapUsername,
   readConnectionOwnerFromDisk,
 } from "@shared/connection-token-owner";
-import { isProductionMode } from "@shared/paths";
+import {
+  readConnectionToken,
+  verifyConnectionToken,
+} from "@shared/connection-token";
+import { getProjectRoot, isProductionMode } from "@shared/paths";
 import * as userStore from "./user-store";
-
-const ENV_KEY = "WEBLIFY_CONNECTION_TOKEN";
-const TOKEN_FILE = "connection-token";
 
 /** @deprecated Use readConnectionTokenOwnerUsername / ensureConnectionTokenOwner */
 export const WEBLIFY_LOCAL_USERNAME = LEGACY_CONNECTION_TOKEN_OWNER;
@@ -30,34 +28,15 @@ export const WEBLIFY_OWNER_PACK_ROLES = [
 ] as const;
 
 function projectRoot(): string {
-  return process.env.WEBLIFY_PROJECT_ROOT || process.cwd();
+  return getProjectRoot();
 }
 
 export function readWeblifyConnectionToken(): string | null {
-  const fromEnv = process.env[ENV_KEY]?.trim();
-  if (fromEnv) return fromEnv;
-  try {
-    const p = path.join(projectRoot(), ".local", TOKEN_FILE);
-    if (!fs.existsSync(p)) return null;
-    const raw = fs.readFileSync(p, "utf-8").trim();
-    return raw || null;
-  } catch {
-    return null;
-  }
+  return readConnectionToken(projectRoot());
 }
 
 export function connectionTokenMatches(candidate: string | null | undefined): boolean {
-  if (!candidate?.trim()) return false;
-  const expected = readWeblifyConnectionToken();
-  if (!expected) return false;
-  try {
-    const a = Buffer.from(candidate.trim());
-    const b = Buffer.from(expected);
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
-  } catch {
-    return false;
-  }
+  return verifyConnectionToken(projectRoot(), candidate ?? undefined);
 }
 
 /** Chosen local bootstrap username from env or `.local/connection-owner`. */

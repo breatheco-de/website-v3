@@ -165,6 +165,7 @@ import { resolveDynamicEntries } from "../dynamic-entries";
 import { getBaseUrl } from "../hreflang";
 import * as userStore from "../user-store";
 import type { CapabilityName } from "../user-store";
+import { formatStaffIntervenors } from "../staff-intervenors";
 import { allowedToolNames } from "@shared/mcp-tool-catalog";
 import {
   resolveOwnedStaffSession,
@@ -335,6 +336,84 @@ export function registerAuthRoutes(app: Express): void {
     }
 
     res.json({ allowed: true });
+  });
+
+  /**
+   * MCP loopback: roles (+ holder_count) for a capability. Always roles_only —
+   * never returns holder names (org privilege map). Auth: MCP_SERVER_SECRET only.
+   */
+  app.get("/api/auth/capability-holders", async (req, res) => {
+    const { cap, contentType, database } = req.query as Record<string, string>;
+    if (!cap?.trim()) {
+      res.status(400).json({ error: "cap query parameter is required" });
+      return;
+    }
+
+    const authHeader = req.headers.authorization || "";
+    const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const mcpApiKey = process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY;
+    if (!mcpApiKey || bearerToken !== mcpApiKey) {
+      res.status(401).json({ error: "MCP internal authorization required" });
+      return;
+    }
+
+    const firstCap = cap.split("|").map((p) => p.trim()).find(Boolean);
+    const scopeKind = firstCap ? userStore.getCapabilityScopeKind(firstCap) : "none";
+    const scope =
+      scopeKind === "databases"
+        ? database || undefined
+        : scopeKind === "content_types"
+          ? contentType || undefined
+          : undefined;
+
+    const payload = formatStaffIntervenors(cap, {
+      scope,
+      mode: "roles_only",
+    });
+    if (!payload) {
+      res.status(400).json({ error: `Unknown capability '${cap}'` });
+      return;
+    }
+    res.json(payload);
+  });
+
+  /**
+   * MCP loopback: roles (+ holder_count) for a capability. Always roles_only —
+   * never returns holder names (org privilege map). Auth: MCP_SERVER_SECRET only.
+   */
+  app.get("/api/auth/capability-holders", async (req, res) => {
+    const { cap, contentType, database } = req.query as Record<string, string>;
+    if (!cap?.trim()) {
+      res.status(400).json({ error: "cap query parameter is required" });
+      return;
+    }
+
+    const authHeader = req.headers.authorization || "";
+    const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const mcpApiKey = process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY;
+    if (!mcpApiKey || bearerToken !== mcpApiKey) {
+      res.status(401).json({ error: "MCP internal authorization required" });
+      return;
+    }
+
+    const firstCap = cap.split("|").map((p) => p.trim()).find(Boolean);
+    const scopeKind = firstCap ? userStore.getCapabilityScopeKind(firstCap) : "none";
+    const scope =
+      scopeKind === "databases"
+        ? database || undefined
+        : scopeKind === "content_types"
+          ? contentType || undefined
+          : undefined;
+
+    const payload = formatStaffIntervenors(cap, {
+      scope,
+      mode: "roles_only",
+    });
+    if (!payload) {
+      res.status(400).json({ error: `Unknown capability '${cap}'` });
+      return;
+    }
+    res.json(payload);
   });
 
   /** Role metadata for OAuth consent (no membership check). Internal secret auth. */

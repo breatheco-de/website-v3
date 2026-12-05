@@ -809,9 +809,19 @@ app.use((req, res, next) => {
     startBackgroundSync().catch((err) => {
       logger.error({ err, worker: "SyncState" }, "failed to start background sync");
     });
-    loadUsersStateFromBucket().catch((err) => {
-      logger.error({ err, worker: "UserStore" }, "failed to load users state");
-    });
+    loadUsersStateFromBucket()
+      .then(async () => {
+        const {
+          clearBootstrapSealIfNoAdmin,
+          ensureBootstrapSealForExistingAdmins,
+        } = await import("./bootstrap-seal");
+        // Heal false seals (sealed + no admin) before sealing installs that already have admins.
+        clearBootstrapSealIfNoAdmin();
+        ensureBootstrapSealForExistingAdmins();
+      })
+      .catch((err) => {
+        logger.error({ err, worker: "UserStore" }, "failed to load users state");
+      });
     loadErrorLogIgnoreFromBucket().catch((err) => {
       logger.error({ err, worker: "ErrorLogIgnore" }, "failed to load error log ignore rules");
     });

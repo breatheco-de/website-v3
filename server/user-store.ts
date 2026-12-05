@@ -12,6 +12,7 @@ import {
   platformUserStoreLocalFilename,
   userStoreReadKeys,
 } from "@shared/gcsKeys";
+import { getProjectRoot } from "@shared/paths";
 import { gcs } from "./gcs";
 import {
   CAPABILITY_REGISTRY,
@@ -51,7 +52,9 @@ export {
 };
 
 function getLocalPath(): string {
-  const platformPath = path.join(process.cwd(), platformUserStoreLocalFilename());
+  // Always under PROJECT_ROOT (WEBLIFY_PROJECT_ROOT), never process.cwd() —
+  // MCP / caxton can run with cwd = engine package while the site folder differs.
+  const platformPath = path.join(getProjectRoot(), platformUserStoreLocalFilename());
   if (fs.existsSync(platformPath)) return platformPath;
   // Legacy fallback: default site content folder
   try {
@@ -1475,18 +1478,94 @@ export function findUserByEmailIncludingDeleted(
   return deletedMatch;
 }
 
+export interface CapabilityHolderRole {
+  id: string;
+  label: string;
+}
+
+export interface CapabilityHolderPerson {
+  username: string;
+  displayName: string;
+}
+
+/** Full roster for a capability (CMS grants). Callers redact names via staff-intervenors disclosure. */
+export interface CapabilityHoldersResult {
+  capability: CapabilityName;
+  roles: CapabilityHolderRole[];
+  holders: CapabilityHolderPerson[];
+  holder_count: number;
+}
+
+function userHasCapabilityGrant(
+  username: string,
+  capName: CapabilityName,
+  scope?: string,
+): boolean {
+  if (scope !== undefined) {
+    return hasCapability(username, capName, scope);
+  }
+  // No scope: any grant of this name (preserves countActiveUsersWithCapability semantics).
+  return getEffectiveCapabilities(username).some((g) => g.name === capName);
+}
+
+function roleGrantsCapability(
+  role: RoleDefinition,
+  capName: CapabilityName,
+  scope?: string,
+): boolean {
+  const grant = role.capabilities.find((g) => g.name === capName);
+  if (!grant) return false;
+  if (scope !== undefined) {
+    return grantAllowsCap(grant, capName, scope);
+  }
+  return true;
+}
+
+/**
+ * Active staff whose CMS roles grant `capName`, plus roles that grant it.
+ * Optional `scope` is a content-type id or database slug (same as hasCapability).
+ * Omitting scope matches any grant of that name (not fail-closed to `*` only).
+ */
+export function listUsersWithCapability(
+  capName: CapabilityName,
+  opts?: { scope?: string; excludingUsername?: string },
+): CapabilityHoldersResult {
+  ensureLoaded();
+  const scope = opts?.scope;
+  const excluding = opts?.excludingUsername;
+
+  const roles: CapabilityHolderRole[] = [];
+  for (const [id, role] of Object.entries(state.roles)) {
+    if (!roleGrantsCapability(role, capName, scope)) continue;
+    roles.push({ id, label: role.label || id });
+  }
+  roles.sort((a, b) => a.label.localeCompare(b.label));
+
+  const holders: CapabilityHolderPerson[] = [];
+  for (const [key, user] of Object.entries(state.users)) {
+    if (key === excluding || user.deletedAt) continue;
+    if (!userHasCapabilityGrant(key, capName, scope)) continue;
+    holders.push({
+      username: user.username || key,
+      displayName: formatStaffDisplayName(user),
+    });
+  }
+  holders.sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+  return {
+    capability: capName,
+    roles,
+    holders,
+    holder_count: holders.length,
+  };
+}
+
 /** Number of active records whose roles grant `capName`, optionally excluding one key. */
 export function countActiveUsersWithCapability(
   capName: CapabilityName,
   excludingUsername?: string,
 ): number {
-  ensureLoaded();
-  let n = 0;
-  for (const [key, user] of Object.entries(state.users)) {
-    if (key === excludingUsername || user.deletedAt) continue;
-    if (getEffectiveCapabilities(key).some((g) => g.name === capName)) n += 1;
-  }
-  return n;
+  return listUsersWithCapability(capName, { excludingUsername }).holder_count;
 }
 
 /** Roles on `username` that `survivorKey` does not have. */

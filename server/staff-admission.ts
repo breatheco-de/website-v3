@@ -2,6 +2,7 @@ import type { AuthIdentity, AdmissionErrorCode, AdmissionResult } from "./staff-
 import * as userStore from "./user-store";
 import { rekeyStaffSessions } from "./staff-session";
 import { rekeyUserGitHubToken } from "./github-user-tokens";
+import { isBootstrapOpen } from "./bootstrap-seal";
 
 const MESSAGES: Record<AdmissionErrorCode, string> = {
   auth_email_unverified:
@@ -14,6 +15,8 @@ const MESSAGES: Record<AdmissionErrorCode, string> = {
     "Your account has no role. Ask an admin to assign one.",
   staff_previously_deleted:
     "Your access was removed. Ask an admin to restore it.",
+  bootstrap_sealed:
+    "First-admin setup is finished on this install. Ask an existing admin to pre-register you (or use break-glass on the server).",
 };
 
 function splitDisplayName(displayName?: string): { firstName?: string; lastName?: string } {
@@ -123,7 +126,7 @@ export function admitStaff(identity: AuthIdentity): AdmissionResult {
 
   if (existingKeys.length === 0 && deletedKeys.length > 0) {
     const key = deletedKeys[0];
-    if (userStore.needsBootstrapAdmin()) {
+    if (isBootstrapOpen()) {
       userStore.restoreUser(key, ["user_admin"]);
       userStore.attachIdentity(key, ident, profile);
       return finishUser(key);
@@ -136,7 +139,7 @@ export function admitStaff(identity: AuthIdentity): AdmissionResult {
     };
   }
 
-  if (userStore.needsBootstrapAdmin()) {
+  if (isBootstrapOpen()) {
     if (existingKeys.length === 1) {
       let key = existingKeys[0];
       key = maybeRekeyToHandle(key, identity);
@@ -155,6 +158,11 @@ export function admitStaff(identity: AuthIdentity): AdmissionResult {
       roles: ["user_admin"],
     });
     return finishUser(username);
+  }
+
+  // Empty admin list but seal present — do not reopen first-admin from the network.
+  if (userStore.needsBootstrapAdmin()) {
+    return { ok: false, code: "bootstrap_sealed", error: MESSAGES.bootstrap_sealed };
   }
 
   if (existingKeys.length === 1) {

@@ -1,6 +1,6 @@
 # Installation Manual
 
-This document explains how to set up and run the AI Reskilling Platform locally and in production, and provides a complete reference for every environment variable the platform reads.
+This document explains how to set up and run **Caxton** (the agentic CMS) locally and in production, and provides a complete reference for every environment variable the platform reads.
 
 ---
 

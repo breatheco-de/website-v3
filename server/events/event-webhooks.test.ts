@@ -657,6 +657,33 @@ describe("event-webhooks", () => {
     }
   });
 
+  it("allowlists proposal_review_requested with proposal filters and payload keys", () => {
+    expect(EVENT_WEBHOOK_ALLOWLIST).toContain("proposal_review_requested");
+    expect(filterKeysForEventType("proposal_review_requested")).toEqual(
+      filterKeysForEventType("proposal_created"),
+    );
+    const slim = slimEventForWebhook(
+      baseEvent({
+        type: "proposal_review_requested",
+        payload: {
+          proposal_id: "p1",
+          attention: "blocked",
+          open_blocker_count: 1,
+          kind: "edits",
+          blocker_id: 9,
+          secret: "no",
+        },
+      }),
+    );
+    expect(slim.payload).toEqual({
+      proposal_id: "p1",
+      attention: "blocked",
+      open_blocker_count: 1,
+      kind: "edits",
+      blocker_id: 9,
+    });
+  });
+
   it("slimEventForWebhook passes blocker fields through and cuts off long text", () => {
     const long = "x".repeat(WEBHOOK_PAYLOAD_TEXT_MAX + 50);
     const added = slimEventForWebhook(

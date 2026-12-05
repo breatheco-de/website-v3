@@ -2224,6 +2224,52 @@ describe("pipeline-db runner", () => {
     rmSite(site);
   });
 
+  it("adds review_requested_at when upgrading from v47-shaped DB", () => {
+    const site = `${TEST_PREFIX}-v47-review-requested-${Date.now()}`;
+    rmSite(site);
+    fs.mkdirSync(siteDir(site), { recursive: true });
+    const raw = new Database(dbPath(site));
+    raw.exec(`
+      CREATE TABLE pipeline_schema_version (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL
+      );
+      INSERT INTO pipeline_schema_version (id, version) VALUES (1, 47);
+      CREATE TABLE content_proposals (
+        id TEXT PRIMARY KEY,
+        site TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO content_proposals (id, site, status, updated_at)
+      VALUES ('prop-1', 'site_test', 'open', 1);
+      CREATE TABLE draft_activity (
+        content_type TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        locale TEXT NOT NULL,
+        variant TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        first_seen_at INTEGER NOT NULL,
+        changed_at INTEGER,
+        PRIMARY KEY (content_type, slug, locale, variant)
+      );
+    `);
+    raw.close();
+
+    ensurePipelineDb(site, { skipBackup: true });
+    expect(getPipelineSchemaVersion(site)).toBe(PIPELINE_SCHEMA_VERSION);
+    const db = new Database(dbPath(site), { readonly: true });
+    expect(
+      db.prepare("SELECT 1 FROM pragma_table_info('content_proposals') WHERE name = 'review_requested_at'").get(),
+    ).toBeDefined();
+    const row = db
+      .prepare(`SELECT review_requested_at FROM content_proposals WHERE id = 'prop-1'`)
+      .get() as { review_requested_at: number | null };
+    expect(row.review_requested_at).toBeNull();
+    db.close();
+    rmSite(site);
+  });
+
   it("fails fast when migration cannot write", () => {
     const site = `${TEST_PREFIX}-readonly-${Date.now()}`;
     rmSite(site);

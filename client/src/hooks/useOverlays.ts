@@ -22,7 +22,7 @@ export interface OverlayContent {
   body: string;
   buttons?: OverlayButton[];
   image_id?: string;
-  /** Public URL for overlay image when not using media gallery image_id (e.g. /fldoe-logo.png). */
+  /** Public URL for overlay image when not using media gallery image_id (e.g. /brand-seal.png). */
   image_url?: string;
   /** When set, modal auto-navigates after this many ms (fail-closed geo). */
   auto_redirect_after_ms?: number;

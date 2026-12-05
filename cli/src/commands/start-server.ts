@@ -126,12 +126,17 @@ export async function startServer(
       });
     }
   } else {
+    // cwd = PROJECT_ROOT so process.cwd()-based content paths and dotenv hit the site
+    // folder (npm link / npx from another directory). --tsconfig must point at the
+    // engine package so @shared/* and @/* aliases still resolve.
     const serverEntry = path.join(packageRoot, "server", "index.ts");
+    const tsconfig = path.join(packageRoot, "tsconfig.json");
     const tsxBin = path.join(packageRoot, "node_modules", ".bin", "tsx");
     const runner = fs.existsSync(tsxBin) ? tsxBin : "npx";
-    const args = fs.existsSync(tsxBin)
-      ? [serverEntry]
-      : ["tsx", serverEntry];
+    const tsxArgs = fs.existsSync(tsconfig)
+      ? ["--tsconfig", tsconfig, serverEntry]
+      : [serverEntry];
+    const args = fs.existsSync(tsxBin) ? tsxArgs : ["tsx", ...tsxArgs];
     child = spawn(runner, args, {
       cwd: projectRoot,
       env: {

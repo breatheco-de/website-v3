@@ -299,6 +299,12 @@ import {
   linkWarningsToastText,
 } from "@/components/editing/BrokenInternalLinksNotice";
 import { BROKEN_INTERNAL_LINKS_CODE, type BrokenInternalLink } from "@shared/internalLinkGate";
+import {
+  DRAFT_ALREADY_LIVE_CODE,
+  DRAFT_ALREADY_LIVE_STAFF_MESSAGE,
+  DRAFT_MISSING_CODE,
+  DRAFT_MISSING_STAFF_MESSAGE,
+} from "@shared/missing-variant";
 
 const TECHNICAL_SUFFIXES = new Set(["src", "url", "id", "href"]);
 const POSITIONAL_LABELS: Record<string, string> = {
@@ -2827,6 +2833,25 @@ export function SectionEditorPanel({
       } else if (result.code === BROKEN_INTERNAL_LINKS_CODE && result.broken_internal_links?.length) {
         setBrokenLinks(result.broken_internal_links);
         setSaveError(BROKEN_LINKS_STAFF_MESSAGE);
+        return { success: false };
+      } else if (
+        result.code === DRAFT_ALREADY_LIVE_CODE ||
+        result.code === DRAFT_MISSING_CODE
+      ) {
+        const message =
+          result.error ||
+          (result.code === DRAFT_ALREADY_LIVE_CODE
+            ? DRAFT_ALREADY_LIVE_STAFF_MESSAGE
+            : DRAFT_MISSING_STAFF_MESSAGE);
+        setSaveError(message);
+        toast({
+          title:
+            result.code === DRAFT_ALREADY_LIVE_CODE
+              ? "Draft no longer available"
+              : "Draft not found",
+          description: message,
+          variant: "destructive",
+        });
         return { success: false };
       } else {
         setSaveError(result.error || "Failed to save changes");

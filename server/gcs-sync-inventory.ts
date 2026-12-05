@@ -7,7 +7,6 @@ import {
   platformSitesYmlLocalFilename,
   platformSitesYmlReadKeys,
   platformUserStoreGcsKey,
-  platformUserStoreLocalFilename,
   runtimeIssuesStateReadKeys,
   runtimeIssuesIgnoreReadKeys,
   siteConversationsGcsPrefix,
@@ -25,6 +24,7 @@ import { gcs } from "./gcs";
 import { getSiteConfigs } from "./site-config";
 import { getSiteContextMap } from "./site-manager";
 import { createQueueContext, getQueueStats } from "./image-registry";
+import { getUsersStateLocalPath } from "./user-store";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const MEDIA_SEGMENT = process.env.GCS_BASE_PATH || "media";
@@ -322,7 +322,7 @@ export async function collectGcsSyncInventory(): Promise<SyncInventoryRow[]> {
       siteFolder: null,
       gcsKey: platformUserStoreGcsKey(),
       readKeys: userStoreReadKeys(),
-      localPath: path.join(process.cwd(), platformUserStoreLocalFilename()),
+      localPath: getUsersStateLocalPath(),
       writesBlocked: true,
       artifactKind: "user-store",
     }),

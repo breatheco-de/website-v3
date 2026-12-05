@@ -37,6 +37,7 @@ export type AskAgentPromptId =
   | "redirect-overwrites-content"
   | "resolved-issue-context"
   | "proposal-bad-outcome"
+  | "proposal-blocker-explain"
   | "polish-ask-agent-prompt";
 
 /** All registered templates (including meta polish). */
@@ -51,6 +52,7 @@ export const ASK_AGENT_PROMPT_IDS: AskAgentPromptId[] = [
   "redirect-overwrites-content",
   "resolved-issue-context",
   "proposal-bad-outcome",
+  "proposal-blocker-explain",
   "polish-ask-agent-prompt",
 ];
 

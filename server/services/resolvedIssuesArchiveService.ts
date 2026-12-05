@@ -25,6 +25,7 @@ import {
   type IssuesSortDir,
   type IssuesSortField,
 } from "@shared/validation-issue-sort";
+import { getProjectRoot } from "@shared/paths";
 
 const log = child({ module: "resolvedIssuesArchive" });
 
@@ -168,7 +169,9 @@ export class ResolvedIssuesArchiveService {
 
   constructor(contentRoot: string) {
     this.archiveFile = path.join(contentRoot, SYNC_FILENAMES.validationResolvedArchive);
-    this.contentFolder = path.relative(process.cwd(), contentRoot);
+    // Prefer project root over process.cwd() (cwd may be the engine package under npx/link).
+    this.contentFolder =
+      path.relative(getProjectRoot(), contentRoot) || path.basename(contentRoot);
     this.loadFromDisk();
   }
 
@@ -217,6 +220,7 @@ export class ResolvedIssuesArchiveService {
 
   private async doFlush(): Promise<void> {
     try {
+      fs.mkdirSync(path.dirname(this.archiveFile), { recursive: true });
       this.writeLocalFile();
     } catch (err) {
       log.error({ err }, "[ResolvedArchive] Failed to write archive file");

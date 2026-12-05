@@ -462,6 +462,30 @@ function followUpActionsFromWarnings(warnings: unknown): Array<{
   return out;
 }
 
+/** Detach / attached-structure handoffs may include staff_intervenors (names_allowed). */
+function structureIntervenorsFromDetails(details: Record<string, unknown>): {
+  ask_line?: string;
+  staff_summary_seed?: string;
+} {
+  const raw = details.staff_intervenors as
+    | {
+        ask_line?: string;
+        disclosure?: string;
+        holders?: Array<{ displayName?: string }>;
+      }
+    | undefined;
+  if (!raw?.ask_line) return {};
+  const names =
+    raw.disclosure === "names_allowed" && Array.isArray(raw.holders)
+      ? raw.holders.map((h) => h.displayName).filter(Boolean)
+      : [];
+  const staff_summary_seed =
+    names.length > 0
+      ? `${raw.ask_line} Detach this page from the shared blog template in the CMS, then the author can re-file the custom layout.`
+      : undefined;
+  return { ask_line: raw.ask_line, staff_summary_seed };
+}
+
 /** Shared error mapping for v1.0 draft-first codes (create + update). */
 function draftFirstFailure(
   data: Record<string, unknown>,
@@ -689,20 +713,51 @@ function draftFirstFailure(
           },
         ],
       });
-    case "attached_draft_structure":
+    case "attached_draft_structure": {
+      const handoff = structureIntervenorsFromDetails(details);
+      const reasonBase =
+        "Attached posts take field updates only (structure lives on the shared template). Drop sections/layout updates, or detach the page first.";
       return fail(String(data.error ?? code), {
         code,
+        details,
+        ...(handoff.ask_line
+          ? {
+              warnings: [
+                {
+                  code: "staff_intervenors",
+                  message: handoff.ask_line,
+                },
+              ],
+            }
+          : {}),
         next_actions: [
           {
             tool: ctx.tool,
-            reason: "Attached posts take field updates only (structure lives on the shared template). Drop sections/layout updates, or detach the page first.",
+            reason: handoff.ask_line ? `${reasonBase} ${handoff.ask_line}` : reasonBase,
             priority: "required",
             args_hint: ctx.tool === "update_proposal" ? { proposal_id: ctx.proposal_id, action: "revise_entries", ...siteArg } : { ...siteArg },
           },
+          ...(ctx.proposal_id && handoff.staff_summary_seed
+            ? [
+                {
+                  tool: "update_proposal" as const,
+                  reason: "If staff must detach first: add_blocker with a plain staff_summary naming who can help (see staff_intervenors).",
+                  priority: "recommended" as const,
+                  args_hint: {
+                    proposal_id: ctx.proposal_id,
+                    action: "add_blocker",
+                    staff_summary: handoff.staff_summary_seed,
+                    ...siteArg,
+                  },
+                },
+              ]
+            : []),
         ],
       });
+    }
     case DETACHED_NOT_SUPPORTED_CODE: {
       const onApply = ctx.tool === "update_proposal" && !!ctx.proposal_id && data.proposal != null;
+      const handoff = structureIntervenorsFromDetails(details);
       return fail(String(data.error ?? code), {
         code,
         details,
@@ -711,14 +766,17 @@ function draftFirstFailure(
             code: "nothing_written",
             message:
               "Proposals never change `detached` (stored in {slug}/_common.yml, every language). Nothing was saved or published. " +
-              "Supported detach path outside proposals: set_entry_attachment action detach + confirm (cap content_edit_structure) — it bakes the template into every live language first.",
+              "Supported detach path outside proposals: set_entry_attachment action detach + confirm (cap content_edit_structure) — it bakes the template into every live language first." +
+              (handoff.ask_line ? ` ${handoff.ask_line}` : ""),
           },
         ],
         next_actions: onApply
           ? [
               {
                 tool: "update_proposal",
-                reason: "The draft carries a detached change, which proposals cannot publish. Reject it (not implementable) so the author re-files without it.",
+                reason:
+                  "The draft carries a detached change, which proposals cannot publish. Reject it (not implementable) so the author re-files without it." +
+                  (handoff.ask_line ? ` ${handoff.ask_line}` : ""),
                 priority: "required",
                 args_hint: {
                   proposal_id: ctx.proposal_id,
@@ -1352,15 +1410,27 @@ export function registerProposalTools(
             });
           }
           if (data.code === "required_fields_missing" || data.code === "attached_sections_refused") {
+            const refusedDetails = (data.details ?? {}) as Record<string, unknown>;
+            const handoff =
+              data.code === "attached_sections_refused"
+                ? structureIntervenorsFromDetails(refusedDetails)
+                : {};
+            const refusedReason =
+              data.code === "attached_sections_refused"
+                ? "Drop sections[] updates. Attached posts take field updates only. The accepted idea still holds the slug."
+                : "Add the named required field updates and retry. The accepted idea still holds the slug. The proposal creates the draft — do not call create_entry.";
             return fail(String(data.error ?? data.code), {
               code: String(data.code),
+              ...(data.code === "attached_sections_refused" ? { details: refusedDetails } : {}),
+              ...(handoff.ask_line
+                ? {
+                    warnings: [{ code: "staff_intervenors", message: handoff.ask_line }],
+                  }
+                : {}),
               next_actions: [
                 {
                   tool: "propose_change",
-                  reason:
-                    data.code === "attached_sections_refused"
-                      ? "Drop sections[] updates. Attached posts take field updates only. The accepted idea still holds the slug."
-                      : "Add the named required field updates and retry. The accepted idea still holds the slug. The proposal creates the draft — do not call create_entry.",
+                  reason: handoff.ask_line ? `${refusedReason} ${handoff.ask_line}` : refusedReason,
                   priority: "required",
                   args_hint: {
                     implements_proposal_id: args.implements_proposal_id,

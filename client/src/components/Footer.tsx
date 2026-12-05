@@ -7,7 +7,6 @@ import { useInternalNav } from "@/hooks/useInternalNav";
 import { useImageRegistry } from "@/components/UniversalImage";
 import { useEditModeOptional } from "@/contexts/EditModeContext";
 import { openConsentBanner } from "@/lib/consent";
-import fldoeLogo from "@/assets/fldoe-logo.png";
 
 const LOGO_ID = "4geeks-devs-logo-1763162063433";
 const DEFAULT_COPYRIGHT =
@@ -35,9 +34,7 @@ interface FooterConfig {
   socials: FooterSocial[];
   legal_links: FooterLegalLink[];
   copyright_text: string;
-  subscribe_text: string;
-  /** When false, hide the FLDOE seal next to copyright. Default true. */
-  show_fldoe_logo?: boolean;
+  subscribe_text?: string;
 }
 
 const socialIconMap: Record<string, typeof Linkedin> = {
@@ -100,7 +97,11 @@ export default function Footer({ menuId = "main-footer" }: FooterProps) {
     /^\d{4}\s*/,
     "",
   );
-  const showFldoeLogo = config.show_fldoe_logo !== false;
+  const subscribeText = config.subscribe_text?.trim() || "";
+  const socials = (config.socials ?? []).filter(
+    (social) => socialIconMap[social.icon],
+  );
+  const showSocialBlock = Boolean(subscribeText || socials.length);
 
   return (
     <footer className="text-foreground" data-testid="section-global-footer">
@@ -116,33 +117,36 @@ export default function Footer({ menuId = "main-footer" }: FooterProps) {
               <img src={logoSrc} alt="4Geeks Academy" className="h-9" />
             )}
           </a>
-          <div>
-            <p className="text-center mb-1">
-              {config.subscribe_text || "Subscribe for more"}
-            </p>
-            <div
-              className="flex items-center justify-center gap-3"
-              data-testid="footer-socials"
-            >
-              {config.socials?.map((social) => {
-                const Icon = socialIconMap[social.icon];
-                if (!Icon) return null;
-                return (
-                  <a
-                    key={social.name}
-                    href={social.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground/70 hover:text-foreground transition-colors"
-                    data-testid={`link-social-${social.icon}`}
-                    aria-label={social.name}
-                  >
-                    <Icon className="h-6 w-6" />
-                  </a>
-                );
-              })}
+          {showSocialBlock && (
+            <div>
+              {subscribeText ? (
+                <p className="text-center mb-1">{subscribeText}</p>
+              ) : null}
+              {socials.length > 0 ? (
+                <div
+                  className="flex items-center justify-center gap-3"
+                  data-testid="footer-socials"
+                >
+                  {socials.map((social) => {
+                    const Icon = socialIconMap[social.icon];
+                    return (
+                      <a
+                        key={social.name}
+                        href={social.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-foreground/70 hover:text-foreground transition-colors"
+                        data-testid={`link-social-${social.icon}`}
+                        aria-label={social.name}
+                      >
+                        <Icon className="h-6 w-6" />
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
-          </div>
+          )}
         </div>
         <div className="flex flex-col md:flex md:flex-row md:justify-between gap-8 md:gap-4">
           {config.columns?.map((column) => {
@@ -226,13 +230,6 @@ export default function Footer({ menuId = "main-footer" }: FooterProps) {
               className="flex items-center gap-3 max-w-xl"
               data-testid="text-copyright"
             >
-              {showFldoeLogo && (
-                <img
-                  src={fldoeLogo}
-                  alt="Florida Department of Education"
-                  className="h-10 w-auto shrink-0 rounded-sm"
-                />
-              )}
               <p className="text-sm text-foreground/60 leading-snug">
                 {copyrightText}
               </p>

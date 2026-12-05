@@ -35,6 +35,7 @@ import {
   variantFilePathFor,
   writeVariantData,
 } from "./versioning/draft-meta";
+import { diagnoseMissingVariant } from "./versioning/missing-variant";
 import { variantHasTraffic } from "./versioning/variant-traffic";
 import { validateLocaleUrlSlugFormat } from "./locale-url-slug";
 import {
@@ -515,12 +516,20 @@ async function applyDraftOnly(ctx: {
   }
   const draftPath = variantFilePathFor({ contentType, slug, variant, locale, contentRoot });
   if (!fs.existsSync(draftPath)) {
+    const gone = diagnoseMissingVariant({
+      contentType,
+      slug,
+      locale,
+      variant,
+      contentRoot,
+    });
     return {
       ok: false,
-      error: `Draft file not found: ${relFromCwd(draftPath)}`,
-      code: "draft_missing",
+      error: gone.error,
+      code: gone.code,
       warnings,
       wrote,
+      details: gone.details,
     };
   }
 

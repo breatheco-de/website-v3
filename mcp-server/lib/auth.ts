@@ -275,21 +275,62 @@ export async function denyUnlessMetricsViewOrProposalsReview(
 
 import type { McpTextResult } from "./respond.js";
 
-/**
- * Return the standard MCP error shape for a capability denial.
- * Keeps individual tool handlers concise.
- */
-export function denyResponse(
+export type StaffIntervenorsRolesOnly = {
+  capability: string;
+  roles: Array<{ id: string; label: string }>;
+  holder_count: number;
+  ask_line: string;
+  disclosure: "roles_only";
+};
+
+/** Loopback: roles + holder_count for a capability (never names). */
+export async function fetchCapabilityHolders(
   cap: string,
   contentType?: string,
-  extra?: { next_actions?: Array<{ tool: string; reason: string; priority?: string; args_hint?: Record<string, unknown> }> },
-): McpTextResult {
+  database?: string,
+): Promise<StaffIntervenorsRolesOnly | null> {
+  try {
+    const params = new URLSearchParams({ cap });
+    if (contentType) params.set("contentType", contentType);
+    if (database) params.set("database", database);
+    const url = `http://127.0.0.1:${MAIN_SERVER_PORT}/api/auth/capability-holders?${params}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${MCP_SERVER_SECRET}` },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as StaffIntervenorsRolesOnly;
+    if (!data?.ask_line || data.disclosure !== "roles_only") return null;
+    // Defense in depth: never forward holders from this endpoint.
+    const { holders: _drop, ...rest } = data as StaffIntervenorsRolesOnly & { holders?: unknown };
+    return rest;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Return the standard MCP error shape for a capability denial.
+ * Attaches staff_intervenors in roles_only mode (roles + count, no names).
+ */
+export async function denyResponse(
+  cap: string,
+  contentType?: string,
+  extra?: {
+    next_actions?: Array<{ tool: string; reason: string; priority?: string; args_hint?: Record<string, unknown> }>;
+    database?: string;
+  },
+): Promise<McpTextResult> {
   const scopeMsg = contentType ? ` for content type '${contentType}'` : "";
   const payload: Record<string, unknown> = {
     error: "forbidden",
     message: `Insufficient permissions: capability '${cap}' required${scopeMsg}.`,
   };
   if (extra?.next_actions) payload.next_actions = extra.next_actions;
+  const intervenors = await fetchCapabilityHolders(cap, contentType, extra?.database);
+  if (intervenors) {
+    payload.staff_intervenors = intervenors;
+    payload.message = `${payload.message} ${intervenors.ask_line}`;
+  }
   return {
     content: [
       {
@@ -301,7 +342,7 @@ export function denyResponse(
   };
 }
 
-export function denyWriteSuggestPropose(cap: string, contentType?: string): McpTextResult {
+export async function denyWriteSuggestPropose(cap: string, contentType?: string): Promise<McpTextResult> {
   return denyResponse(cap, contentType, {
     next_actions: [
       {

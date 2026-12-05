@@ -18,6 +18,10 @@ vi.mock("./user-store", () => ({
   recordDeletedUserSignInAttempt: vi.fn(),
 }));
 
+vi.mock("./bootstrap-seal", () => ({
+  isBootstrapOpen: vi.fn(),
+}));
+
 vi.mock("./staff-session", () => ({
   rekeyStaffSessions: vi.fn(),
 }));
@@ -27,6 +31,7 @@ vi.mock("./github-user-tokens", () => ({
 }));
 
 import * as userStore from "./user-store";
+import { isBootstrapOpen } from "./bootstrap-seal";
 import { admitStaff } from "./staff-admission";
 import type { AuthIdentity } from "./staff-auth/types";
 
@@ -56,6 +61,7 @@ describe("admitStaff", () => {
   });
 
   it("denies unknown users when not bootstrapping", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([]);
@@ -66,6 +72,7 @@ describe("admitStaff", () => {
   });
 
   it("bootstraps first admin", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(true);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(true);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([]);
@@ -82,7 +89,19 @@ describe("admitStaff", () => {
     );
   });
 
+  it("refuses first-admin when seal is present even with empty admin list", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
+    vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(true);
+    vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
+    vi.mocked(userStore.findUsersByEmails).mockReturnValue([]);
+    vi.mocked(userStore.peekPendingUsersForEmails).mockReturnValue([]);
+    const result = admitStaff(identity());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe("bootstrap_sealed");
+  });
+
   it("claims a unique pending invite", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([]);
@@ -101,6 +120,7 @@ describe("admitStaff", () => {
   });
 
   it("denies ambiguous matches across two users", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([
@@ -114,6 +134,7 @@ describe("admitStaff", () => {
   });
 
   it("denies when matched user has no roles", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue({
       key: "alice",
@@ -128,6 +149,7 @@ describe("admitStaff", () => {
   });
 
   it("refuses a soft-deleted user and records a Previously Deleted pending entry", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue({
       key: "alice",
@@ -149,6 +171,7 @@ describe("admitStaff", () => {
   });
 
   it("admits through the active record when a deleted copy also matches", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([
@@ -162,6 +185,7 @@ describe("admitStaff", () => {
   });
 
   it("ignores role-less Previously Deleted pending entries when claiming invites", () => {
+    vi.mocked(isBootstrapOpen).mockReturnValue(false);
     vi.mocked(userStore.needsBootstrapAdmin).mockReturnValue(false);
     vi.mocked(userStore.findUserByIdentity).mockReturnValue(null);
     vi.mocked(userStore.findUsersByEmails).mockReturnValue([]);

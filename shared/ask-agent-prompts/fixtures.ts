@@ -111,6 +111,20 @@ export const ASK_AGENT_PROMPT_FIXTURES: Record<AskAgentPromptId, Record<string, 
     decision_block:
       "- decided: apply by reviewer@example.com (staff, ui)\n- damage class: live_copy · undo cost: low\n- think items: Keyword retention; Recent writes\n- warnings: (none)",
   },
+  "proposal-blocker-explain": {
+    proposal_id: "prop-abc123",
+    title: "Rewrite landing hero for cybersecurity",
+    kind: "edits",
+    status: "open",
+    blocker_id: "42",
+    blocker_status: "open",
+    staff_summary:
+      "The rewrite is accurate, but publishing it now would erase the page's sales CTA until a follow-up lands.",
+    technical_body:
+      "Draft replaces sections[0] entirely; live sticky_cta binding is not in the draft payload.",
+    author_line: "alesanchezr via grokbot/proposal_reviewer as proposal_reviewer",
+    mcp_url: "http://localhost:5000/mcp",
+  },
   "polish-ask-agent-prompt": {
     target_id: "organic-page2",
     target_title: "Page 2 opportunity",

@@ -62,6 +62,8 @@ Non-effects: detached entries never change (they own their layout — edit them 
 
 Only when this entry must diverge from `template.{locale}.yml`: `set_entry_attachment` (`action: "detach"`, `confirm: true`). Bakes all existing live locales. Local section overlays without ownership change: section tools + `layout_target: "entry"`.
 
+Proposals cannot stage `detached` or section shells on attached posts (`detached_not_supported`, `attached_sections_refused`, `attached_draft_structure`). Those fails may include **`staff_intervenors`** (`content_edit_structure`, often with named holders): use `ask_line` / holders when asking staff to detach — do not invent a person. Generic capability denies only expose roles + `holder_count` (no names).
+
 **Reattach:** `action: "reattach"` + `confirm: true` is blocked until every **live** locale satisfies fields with `editor.required: true|attached` (including JSON schema for `call_to_action` / `faq_entries`). Failure: `reattach_missing_required_fields` + locale-qualified `missing_fields`. Fill via `update_fields`, then retry. Non-effect: does not copy CTA/FAQ from detached sections into Fields.
 
 ## Anti-patterns

@@ -347,15 +347,18 @@ export function promoteFailureNextActions(opts: {
           args_hint: { ...base, confirm_display_change: true },
         },
       ];
-    case "attached_draft_structure":
+    case "attached_draft_structure": {
+      const intervenors = opts.details?.staff_intervenors as { ask_line?: string } | undefined;
+      const ask = intervenors?.ask_line ? ` ${intervenors.ask_line}` : "";
       return [
         {
           tool: "get_entry_content",
           priority: "required",
-          reason: `Attached drafts may only change fields. Remove ${String(opts.details?.property_path ?? "sections/layout")} from the draft, or detach the entry first.`,
+          reason: `Attached drafts may only change fields. Remove ${String(opts.details?.property_path ?? "sections/layout")} from the draft, or detach the entry first.${ask}`,
           args_hint: { contentType: opts.contentType, slug: opts.slug, locale: opts.locale, variant: opts.variantSlug },
         },
       ];
+    }
     default:
       return [];
   }

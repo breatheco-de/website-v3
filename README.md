@@ -2,7 +2,7 @@
 
 **The agentic CMS — own your website in the AI era.**
 
-Git-backed content. Schema-validated components. One Node process.
+Git-backed content. Schema-validated components. Web process + Sidequest worker.
 Staff edit in the admin UI. Agents edit through MCP. Both land as commits.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -13,24 +13,24 @@ Staff edit in the admin UI. Agents edit through MCP. Both land as commits.
 
 [Quick start](#quick-start) · [Install](INSTALL.md) · [Architecture](#how-it-works) · [MCP for agents](#agent-native-let-ai-run-your-website) · [Deploy](#deploy) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
 
-![Caxton visual editor — edit a section, publish to Git](docs/assets/demo.gif)
-*Demo GIF coming soon — add `docs/assets/demo.gif` before going public.*
-
 ---
 
 ## Status: early access
 
-Caxton is under active development. The core CMS is production-tested; some items below are still in progress.
+Caxton is under active development. The core CMS is production-tested; some packaging and decoupling work is still in progress.
 
 | Area | Status |
 |---|---|
 | YAML content model, Git sync, component registry | Shipped |
 | Visual admin UI, SEO, media gallery, multi-site | Shipped |
-| MCP server for AI agents | Shipped |
-| VPS / generic Node deploy | Shipped |
-| Clerk authentication (replacing legacy auth) | In progress |
-| Full decoupling from upstream branding and APIs | In progress |
+| Page-level A/B experiments (YAML arms, sticky split) | Shipped |
+| Proposal bus, four-eyes review, 8 seeded swarm roles | Shipped |
+| MCP server, role connectors, write quotas | Shipped |
+| Claim catalog / evidence banks, funnel + Optimize for ads | Shipped |
+| `llms.txt` / GEO, first-admin + connection tokens | Shipped |
+| VPS / generic Node deploy + Sidequest worker | Shipped |
 | `npx caxton-cms` runtime + create-in-empty-folder | Shipped |
+| Full decoupling from upstream branding and APIs | In progress |
 | Hosted demo | Planned |
 
 ---
@@ -39,15 +39,11 @@ Caxton is under active development. The core CMS is production-tested; some item
 
 Caxton is **the agentic CMS** — a self-hosted platform where your website lives in a Git repo you control, and both humans and AI agents edit it through the same schema-validated pipeline.
 
-Your content is **YAML in Git**. Pages compose from **versioned React components** in `shared/component-registry/` and `site_*/component-registry/`. Staff use the visual admin UI. Agents use **MCP**. Everything deploys as one Node process on a $15 VPS — no database server, no platform subscription.
+Your content is **YAML in Git**. Pages compose from **versioned React components** in `shared/component-registry/` and `site_*/component-registry/`. Staff use the visual admin UI. Agents use **MCP**. Production runs a Node web process plus a dedicated Sidequest worker on a modest VPS — no managed content database, no platform subscription.
 
 > **Dual write path:** The admin UI and MCP hit the **same validation** and both produce **Git commits**. There is no separate content database behind the editor.
 
-## Why Caxton
-
-Caxton is built around one idea: **own the means of publishing**. Your pages live in Git. Your components are yours. Your agents edit the same YAML your team does — validated, committed, reviewable. Yesterday it was a printing shop; today it is a repo and a VPS.
-
-## Why this exists
+**Own the means of publishing.** Your pages live in Git. Your components are yours. Your agents edit the same YAML your team does — validated, committed, reviewable.
 
 | The tool | The wall |
 |---|---|
@@ -83,9 +79,15 @@ npm run dev
 
 Open **http://localhost:5000**. You have a running site.
 
+For index refresh and on-save validation after content edits, start the worker in a second terminal:
+
+```bash
+npm run sidequest
+```
+
 Logs are quiet by default. For full engine output: `DEBUG=true npm run dev` or `npx caxton-cms --debug`.
 
-**Production:** pin the engine and start with `npx caxton-cms@<version> --production` (requires `SITE_URL`). See **[Migrating from npm run build](docs/migrate-to-npx-caxton.md)**.
+**Production:** pin the engine and start with `npx caxton-cms@<version> --production` (requires `SITE_URL`). Run Sidequest as a separate unit. See **[Migrating from npm run build](docs/migrate-to-npx-caxton.md)**.
 
 **Agentic (dev):** the CLI can mint a localhost MCP connection token (Cursor / Claude Code) or open a Cloudflare tunnel for cloud connectors. Use `--agentic-installation` / `--agent local|cloud`. Connection tokens are local-only — see [docs/local-connection-token.md](docs/local-connection-token.md).
 
@@ -93,11 +95,11 @@ Full setup, every environment variable, and production notes: **[INSTALL.md](INS
 
 ## The cost argument
 
-Caxton runs the entire stack in **one Node process**. No Postgres, no Redis, no container orchestration. Persistence is embedded SQLite on disk ([`server/db.ts`](server/db.ts)); public content is flat YAML.
+Caxton runs on a **web process + Sidequest worker**. No Postgres, no Redis, no container orchestration for content. Persistence for sessions and jobs is embedded SQLite on disk ([`server/db.ts`](server/db.ts)); public content is flat YAML.
 
 | | Caxton | Wix Business | WordPress (managed) | Contentful |
 |---|---|---|---|---|
-| **Monthly cost** | ~$15 VPS | $36+ | $25–100+ | $300+ at scale |
+| **Monthly cost** | ~$20–80 VPS (typical) | $36+ | $25–100+ | $300+ at scale |
 | **Pages** | Unlimited | Tier-limited | Unlimited | Entry-limited |
 | **Own the code** | Yes | No | Partly | No |
 | **Content in Git** | Yes | No | No | No |
@@ -105,7 +107,7 @@ Caxton runs the entire stack in **one Node process**. No Postgres, no Redis, no 
 | **AI agent editing** | Native (MCP) | No | No | API only |
 | **Migrate away** | It's your repo | Painful | Possible | Export and rebuild |
 
-You are trading a subscription for a droplet and a `git push`.
+You are trading a subscription for a droplet and a `git push`. Ops spend detail: [docs/staff/caxton-integrations-and-costs.md](docs/staff/caxton-integrations-and-costs.md).
 
 ## How it works
 
@@ -114,19 +116,22 @@ flowchart LR
     contentRepo[ContentRepo_YAML] -->|pullOnBoot| server[CaxtonServer_Express]
     server --> ssr[SSRReact_Vite]
     server --> sqlite[(SQLite_sessionsJobs)]
+    server --> sidequest[Sidequest_worker]
     staffUI[StaffAdminUI] -->|validatedWrites| server
     mcpAgents[MCPAgents] -->|validatedWrites| server
     server -->|commit| contentRepo
     ssr --> visitors[Visitors]
 ```
 
-Three ideas do the heavy lifting:
+Four ideas do the heavy lifting:
 
 **1. Content is YAML in Git.** A page is a `meta` block plus an array of `sections`. Every write is validated, committed, and reviewable as a diff. Rollback is `git revert`. Content lives under `site_*/` (see [`sites.yml`](sites.yml.example)).
 
 **2. Pages compose from a component registry.** Each component ships a Zod schema, example content, field editors, and a screenshot under `shared/component-registry/` or `site_*/component-registry/`. The schema drives the admin UI, validation, and AI tooling — you define it once.
 
 **3. Editing is schema-gated, for humans and machines.** The admin UI and MCP server hit the same validation. An agent cannot write a section that a human could not have written.
+
+**4. Write-and-return.** Staff and agents mutate and return; Sidequest owns index refresh, HTML rebuild, validation fan-out, and similar background work so tool latency stays write-bound.
 
 ```yaml
 # site_example-com/pages/home/en.yml
@@ -146,22 +151,28 @@ sections:
         - { question: Is it free?, answer: The first module is. }
 ```
 
+Engineering thesis (invariants, outbox, deploy gates): **[CAXTON_ENGINEERING.md](CAXTON_ENGINEERING.md)**.
+
 ## Features
 
 | Area | What you get |
 |---|---|
 | **Content** | YAML entries, locales, drafts, variants, shared layouts, section binding |
-| **Components** | Versioned registry, Zod schemas, live examples, generated field editors |
-| **Editing** | Visual admin UI, inline section editing, media picker, diff preview |
-| **SEO** | Sitemaps, hreflang, canonical URLs, schema.org, redirect manager with conflict detection |
-| **Media** | Local or GCS storage, WebP/AVIF, `srcset`, auto-tagging, usage tracking — see [docs/media-storage.md](docs/media-storage.md) |
+| **Components** | Versioned registry, Zod schemas, live examples, generated field editors, behavioral contracts |
+| **Editing** | Visual admin UI, section chrome (add / move / duplicate / delete), media picker, diff preview |
+| **Experiments** | Page-level YAML A/B arms; 0% = draft, >0% = in the test; sticky visitor split; staff-only traffic allocate; promote to ship |
+| **Governance** | Proposals with four-eyes review; eight seeded swarm roles; per-user MCP read/write; content-write quotas |
+| **Facts and claims** | Site fact catalog (`variables.yml`), money-typed prices, evidence banks, fact-literal warnings on live selling pages |
+| **Acquisition** | Funnel stages; 1 persona → 1 product; Optimize for ads; first-party visit ledger; paid / organic / leads tooling |
+| **GEO / AI web** | Editable `llms.txt` prompt + regenerate; LLM vs human preview |
+| **SEO** | Sitemaps, hreflang, canonical URLs, schema.org, redirect manager with conflict detection, DataForSEO keyword research |
+| **Media** | DAM-lite: local or GCS storage, WebP/AVIF `srcset`, auto-tagging, usage tracking — [docs/media-storage.md](docs/media-storage.md) |
 | **i18n** | Per-locale files, fallbacks, translated slugs, IP-based locale routing |
-| **Search** | Vector search via Qdrant with local embeddings |
-| **Forms** | Lead capture with Cloudflare Turnstile |
+| **Search** | Vector search via Qdrant with local embeddings (optional) |
+| **Forms** | Lead capture with Cloudflare Turnstile, geo-conditional consent, form overrides, multi-sink CRM delivery |
 | **AI** | Content adaptation, translation, brand-voice context, any OpenRouter-compatible model |
-| **Agents** | Full MCP server with capability-scoped tools |
-| **Analytics** | GTM and server-side GTM support |
-| **Ops** | Content validation, diagnostics jobs, atomic deploys |
+| **Agents** | 80+ capability-gated MCP tools, role connectors, mutate envelope, `bootstrap_agent` |
+| **Ops** | Content validators, diagnostics jobs, transactional outbox → Sidequest, atomic VPS deploys, MCP stress harness |
 | **Multi-site** | One deployment, many domains, one content repo each — [docs/multi-site.md](docs/multi-site.md) |
 
 ## Agent-native: let AI run your website
@@ -172,64 +183,76 @@ Caxton ships an **MCP server** so Claude, Cursor, or any MCP client can operate 
 npm run mcp
 ```
 
-Agents get typed tools — `list_entries`, `update_fields`, `add_section`, `translate_entry`, `run_entry_diagnostics`, `test_redirect` — with capability-scoped permissions. Every mutating tool returns structured **`warnings`**, **`side_effects`**, and **`next_actions`**, so the agent knows what it did *not* do (locale fan-out, binding propagation) and what to call next.
+**Hierarchical swarm, not a single freestyle bot.** Eight seeded roles (orchestrator, copy, SEO, layout, translator, media, proposal reviewer, publisher) enforce separation of duties: authors draft and file proposals; reviewers apply; publishers go live. Production mutating tools require **role connectors** (`/mcp/role/:roleId`). Per-user MCP read/write toggles and content-write quotas keep multi-agent bursts honest.
+
+Every mutating tool returns structured **`warnings`**, **`side_effects`**, and **`next_actions`**, so the agent knows what it did *not* do (locale fan-out, binding propagation) and what to call next. Call `bootstrap_agent` near the start of a run for playbook + recent changelog.
 
 > "Translate the pricing page to Spanish, then check for redirect conflicts."
 
-That's one prompt, and the result lands as a reviewable commit in your content repo.
+That's one prompt, and the result lands as a reviewable commit (or a proposal) in your content repo.
 
-Full tool reference: **[mcp-server/README.md](mcp-server/README.md)**
+- Tool reference: **[mcp-server/README.md](mcp-server/README.md)**
+- Staff guide: **[docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md)**
 
 ## Authentication
 
-Auth is **pluggable**. The target default is **[Clerk](https://clerk.com)** for staff sign-in and MCP OAuth — you bring your own Clerk project; Caxton does not tie you to any specific identity provider.
+Staff sign-in is **GitHub OAuth** when a GitHub App is configured. For localhost and first boot, Caxton uses a **connection token** and an in-app **first-admin** claim — then seals so the mint path cannot stay open.
 
 | | |
 |---|---|
-| **Status** | In progress (legacy auth still present in some routes) |
-| **Self-hosters** | Configure your provider via env; no vendor lock-in |
-| **MCP** | Capability grants map to signed-in staff roles |
+| **Production** | Prefer GitHub staff login on a public `SITE_URL` |
+| **Local / first install** | Connection token + Become the first admin — [docs/local-connection-token.md](docs/local-connection-token.md) |
+| **MCP** | Capability grants map to signed-in staff / role connectors; tokens are not long-term production identity |
 
 ## Deploy
 
-Anywhere Node 20 runs. No Docker required, no managed database to provision.
+Anywhere Node 20+ runs. No Docker required, no managed database to provision for content.
 
 ```bash
+# Preferred: pin the engine
+npx caxton-cms@<version> --production
+
+# Or from a release tree
 NODE_ENV=production npm run build
 NODE_ENV=production npm start
 ```
 
+Run **Sidequest** as a separate process/unit so saves stay fast while indexes and HTML catch up.
+
 | Target | Notes |
 |---|---|
 | **VPS** | Reference deployment — [docs/vps.md](docs/vps.md) |
-| **Docker** | Bring your own image; same `build` + `start` |
-| **Any Node host** | Railway, Fly.io, a laptop — one process, one port |
+| **Docker** | Bring your own image; same `build` + `start` + Sidequest |
+| **Any Node host** | Railway, Fly.io, a laptop — web + worker |
+
+Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 
 ## Docs by goal
 
 | I want to… | Read |
 |---|---|
-| Understand the engineering thesis | [ENGINEERING.md](ENGINEERING.md) |
+| Understand the engineering thesis | [CAXTON_ENGINEERING.md](CAXTON_ENGINEERING.md) |
 | Get it running locally | [INSTALL.md](INSTALL.md) |
 | Understand multi-site setup | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
 | Put media in Google Cloud Storage | [docs/media-storage.md](docs/media-storage.md) |
 | Put the site behind a CDN (optional; not in use today) | [docs/cloudflare-cdn-setup.md](docs/cloudflare-cdn-setup.md) |
 | Wire up analytics | [docs/gtm-analytics-setup.md](docs/gtm-analytics-setup.md) |
+| First-admin / connection tokens | [docs/local-connection-token.md](docs/local-connection-token.md) |
 | Add a new section component | [shared/component-registry/README.md](shared/component-registry/README.md) |
 | Connect an AI agent | [mcp-server/README.md](mcp-server/README.md) |
+| Ask the swarm for reports | [docs/staff/asking-caxton-for-reports.md](docs/staff/asking-caxton-for-reports.md) |
 
 ## Roadmap
 
 - [x] YAML content model with Git sync
 - [x] Component registry with schema-driven editors
-- [x] MCP server with capability grants
+- [x] MCP server with capability grants and role connectors
 - [x] Multi-site from a single deployment
-- [ ] Clerk authentication
-- [ ] Full decoupling from legacy upstream integrations
+- [x] Page-level A/B, proposals / swarm, acquisition + GEO surfaces
 - [x] `npx caxton-cms` create / resume / `--production`
+- [ ] Full decoupling from legacy upstream integrations
 - [ ] Starter templates (blog, docs, SaaS landing, portfolio)
-- [ ] Drag-and-drop section reordering in the visual editor
 - [ ] Plugin API for third-party components
 - [ ] Hosted demo you can click through
 
@@ -237,6 +260,9 @@ NODE_ENV=production npm start
 
 **Do I need a database?**
 No database server. Public content is YAML on disk. Sessions and background jobs use embedded SQLite, created automatically on first boot.
+
+**Do I need a second process?**
+For content edits to finish correctly (indexes, HTML, validation), yes — run `npm run sidequest` locally and a Sidequest unit in production. Saves still succeed if the worker is briefly down; work catches up when it runs.
 
 **Can non-technical people use it?**
 Yes — that's the point of the admin UI. Publishing writes YAML and commits it for them when Git sync is enabled.
@@ -246,9 +272,6 @@ Create a folder in the component registry with a `schema.ts`, an example YAML, a
 
 **Is this production-ready?**
 The core CMS has been exercised on real traffic. The public API surface is still moving — pin your version and read the changelog before upgrading.
-
-**Why Caxton?**
-Own the means of publishing: your pages live in Git, your components are yours, and agents edit the same YAML your team does — validated, committed, reviewable.
 
 ## Contributing
 

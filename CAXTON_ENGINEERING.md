@@ -40,6 +40,7 @@ These are the intentional shapes of the system — more important than raw LOC:
 5. **DAM-lite media** — asset registry, hash dedupe, tag-driven WebP/AVIF srcset, auto-tag, usage integrity, async optimize.
 6. **1 persona → 1 product** — audience ownership forced per SKU; no shared persona catalog across offers.
 7. **Ephemeral disk + dual-plane durability** — disposable release trees rehydrated from content GitHub (YAML) and GCS (media + sidecars).
+8. **Layered merge → release gates** — Husky → PR CI (MCP-hard / fixture-backed Vitest) → MCP stress harness (latency / payload / burst) → detached VPS deploy with content flush, migration dry-run, empty-page render gate, and health rollback (§20).
 
 ---
 
@@ -296,9 +297,77 @@ Analytics do **not** prove stage-to-stage path flow (`stage_flow` unimplemented)
 
 ---
 
-## 20. Ops
+## 20. CI/CD and merge guardrails
 
-Atomic symlink releases on VPS, content write-pause during deploy, CLI (`check:sites`, `content:pull`, `ensure:registry`). Sync/GCS/restore detail lives in §19.
+We treat “merge to `main`” as the start of a **gated release machine**, not a hope-and-pray `rsync`. Code and content are **separate publish planes**: Actions deploys the Node engine; YAML still lands via content GitHub sync. An app deploy does **not** publish marketing copy. Sync/GCS/restore detail lives in §19; runbook detail in [docs/vps.md](docs/vps.md).
+
+```mermaid
+flowchart LR
+  Dev[Local_Husky]
+  PR[PR_CI]
+  Stress[MCP_stress]
+  Main[main]
+  Deploy[Detached_VPS_deploy]
+  Live[current_symlink]
+  Dev -->|pre-commit_spacing_pre-push_mcp+tests| PR
+  PR -->|vitest_mcp_types_fixtures| Stress
+  Stress -->|p95_tokens_burst_report| Main
+  Main -->|deploy-vps| Deploy
+  Deploy -->|flush_pull_build_render_gate_health| Live
+```
+
+### Merge path (before `main` is trusted)
+
+**Local (fail fast, before the PR exists):**
+
+- **Pre-commit** — staged section variants run the section-spacing AST check (no outer vertical padding/margin; intentional self-padded / overlay escapes are explicit). Same contract blocks `prebuild` / deploy builds.
+- **Pre-push** — hard gates: MCP typecheck (`check:mcp`) + full Vitest suite (`npm test`). You do not push green locally by skipping the hard parts.
+
+**PR / `main` CI (`ci.yml`):**
+
+- Concurrency-cancelled per ref (stale PR runs die; tip of the branch wins).
+- Node 24 + `npm ci`.
+- **MCP typecheck is mandatory** — agent surface contracts cannot silently rot.
+- **Full `tsc` is advisory** (`continue-on-error`) — type debt stays visible without turning the whole monorepo into a merge hostage while the MCP contract stays strict.
+- **Content-aware unit tests without shipping `site_*` in the app repo** — CI seeds `sites.yml` + a fixture content tree (`fixtures/ci/…`) so shared schema / content-type tests run against a real-shaped pack while production YAML stays in the content GitHub plane.
+- ~800 automated test files on the critical path (Vitest, parallel forks — same command as pre-push).
+
+**MCP stress harness (`npm run test:stress`) — agent hot-path confidence:**
+
+Unit tests prove correctness; stress proves the **MCP surface stays agent-usable under load and payload reality**. The harness boots an isolated app + MCP on dedicated ports, runs a data-driven catalog of **read-only** scenarios (`scripts/stress/scenarios.ts`), then writes `artifacts/stress-report.{json,md,html}`.
+
+- **Sequential + concurrent burst** — cheap bootstrap controls, list/get hot paths, heavy vs light page payloads, pagination, docs-class tools; selected rows also run in a parallel burst phase.
+- **Budgets** — p95 latency and token/payload bands (`budgets.ts`); optional `--fail-on-budget` to treat regressions as hard fails.
+- **Tool-change discipline** — adding/renaming/widening an MCP tool requires an explicit stress decision: **add** a scenario, mark **covered** by an existing id, or **skip** with a one-line reason (mutate-only / rare / sibling-covered). Plans that touch MCP carry a Stress / performance section for that reason.
+- **Read-only by design** — the harness does not mutate live YAML; mutate tools are skipped with intent, not forgotten.
+
+Hiring-manager read: we gate on **contracts that keep agents and the design system honest**, the full unit suite, and an **MCP stress report that measures what agents actually call** — not on “did someone click Deploy.”
+
+### Production path (after `main`)
+
+**Detached atomic release** (`deploy-vps.yml` → SSH → `setsid`/`nohup` `deploy.sh`):
+
+- Actions is an **observer**, not the process that holds the lock. `cancel-in-progress` kills the poller; the VPS job keeps going. Soft abort via `.deploy-state/<sha>.abort` only **before** symlink flip — post-cutover cancels do not rewind prod mid-flight. Job Summary reports the **real** VPS exit so a red “Cancelled” badge is not mistaken for “prod never changed.”
+- **Tip-of-main only** — if a newer SHA already landed, older workflow runs skip instead of racing a stale tree into `current`.
+- **Deploy lock** (pid + sha, stale recovery, newer SHA aborts the older waiter) so two merges cannot interleave release trees.
+- **Node security floor** — refuse unpatched system Node before touching the live release; previous `current` keeps serving.
+- Secrets: `_WEBSITE_*` packed → base64 → `::add-mask::` (no env-dumping steps after pack; no `set -x` on the SSH path).
+
+**Correctness gates inside the release tree (before traffic flip):**
+
+1. **Dual content flush** — live process pushes unpushed YAML (service-account fallback when the author has no GitHub link). Check 2 **pauses staff/MCP writes** (`503 site_updating`) so a deploy cannot orphan local edits in a dying release directory.
+2. **Blocking `content:pull --required`** — ephemeral `site_*` rehydrated into the release; empty trees never become `current`.
+3. **Build + pipeline SQLite migration dry-run** — migration shape validated on DB copies; bad migrations abort **before** flip (live apply still happens once at boot).
+4. **HTML prebuild + render gate** — public HTML warmed into the release cache while the old process still serves; if a content type with enough pages renders **>10% empty**, deploy fails and `current` stays put (emergency bypass is an explicit workflow input, not a silent skip).
+5. **Symlink flip → systemd restart → health check** — failure **rolls `current` back** to the previous release. Old trees pruned with an active+N retention policy; never delete what `readlink current` points at.
+
+**Operational honesty:** rollback is a symlink (+ prefer deploy-forward for a fresh secrets pack). Content that was never on GitHub is a **stop-the-line** problem, not a best-effort footnote — emergency skip copies leftovers aside with a manifest. CLI companions: `check:sites`, `content:pull`, `ensure:registry`.
+
+### Deliberate non-claims (ops)
+
+- We do **not** pretend CDN/preview URLs are the production story — origin is the droplet; TLS terminates at Nginx.
+- We do **not** conflate **CI green** with **content published** — two channels by design (§19).
+- We do **not** autoscale the deploy like k8s rolling pods across shared YAML; we use locks, coalesce, and write-pause instead.
 
 ---
 
@@ -336,6 +405,8 @@ We intentionally do **not**:
 - Equate GitHub Sync with the Cloud Sync (GCS) page
 - Autoscale workers like Kubernetes for shared-YAML safety (we use leases + coalesce instead)
 - Keep heavy optimize/index work on the web request path
+- Equate CI green with content published (app deploy ≠ YAML publish)
+- Treat Actions cancel as “prod never changed” without reading the VPS Job Summary / `.done`
 
 ---
 
@@ -349,5 +420,6 @@ Start with the **at-a-glance** one-liner and **architecture claims** in §1 — 
 4. **Outbox-driven correctness** (debounce, coalesce, generations, leases)  
 5. **Acquisition stack** — funnel objectives, ads-first measurement, lead conversion, page experiments  
 6. **Operational honesty** — ephemeral disks, dual-plane durability, named non-effects  
+7. **CI/CD** — Husky + PR CI + MCP stress harness, then detached atomic VPS releases with content flush + render gate before flip (§20)  
 
 **Primary references:** this file, [README.md](README.md), [mcp-server/README.md](mcp-server/README.md), [docs/blog/mcp-standards.md](docs/blog/mcp-standards.md), [docs/vps.md](docs/vps.md), [docs/multi-site.md](docs/multi-site.md), [AGENTS.md](AGENTS.md).

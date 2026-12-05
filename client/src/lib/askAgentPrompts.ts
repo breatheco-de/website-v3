@@ -14,6 +14,7 @@ import sectionVariantSwap from "@shared/ask-agent-prompts/section-variant-swap.m
 import redirectOverwritesContent from "@shared/ask-agent-prompts/redirect-overwrites-content.md?raw";
 import resolvedIssueContext from "@shared/ask-agent-prompts/resolved-issue-context.md?raw";
 import proposalBadOutcome from "@shared/ask-agent-prompts/proposal-bad-outcome.md?raw";
+import proposalBlockerExplain from "@shared/ask-agent-prompts/proposal-blocker-explain.md?raw";
 import polishAskAgentPrompt from "@shared/ask-agent-prompts/polish-ask-agent-prompt.md?raw";
 
 const RAW: Record<AskAgentPromptId, string> = {
@@ -27,6 +28,7 @@ const RAW: Record<AskAgentPromptId, string> = {
   "redirect-overwrites-content": redirectOverwritesContent,
   "resolved-issue-context": resolvedIssueContext,
   "proposal-bad-outcome": proposalBadOutcome,
+  "proposal-blocker-explain": proposalBlockerExplain,
   "polish-ask-agent-prompt": polishAskAgentPrompt,
 };
 

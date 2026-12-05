@@ -9,7 +9,7 @@ import {
 } from "../events/types";
 import { sameAgentIdentity, type AgentActorLike } from "../../shared/agent-identity";
 
-export const PIPELINE_SCHEMA_VERSION = 47;
+export const PIPELINE_SCHEMA_VERSION = 48;
 
 export const PIPELINE_MIGRATIONS: PipelineMigration[] = [
   {
@@ -951,6 +951,16 @@ export const PIPELINE_MIGRATIONS: PipelineMigration[] = [
           PRIMARY KEY (content_type, slug, locale, variant)
         );
       `);
+    },
+  },
+  {
+    version: 48,
+    name: "content_proposals_review_requested_at",
+    up(db) {
+      if (!tableExists(db, "content_proposals")) return;
+      if (!tableHasColumn(db, "content_proposals", "review_requested_at")) {
+        db.exec("ALTER TABLE content_proposals ADD COLUMN review_requested_at INTEGER");
+      }
     },
   },
 ];

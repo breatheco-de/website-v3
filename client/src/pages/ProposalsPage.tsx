@@ -6,6 +6,7 @@ import {
   IconAlertTriangle,
   IconArrowsSort,
   IconBan,
+  IconBell,
   IconBug,
   IconCheck,
   IconChevronDown,
@@ -132,8 +133,19 @@ import {
 } from "@/components/agents/ProposalExplainBadges";
 import { EventWebhooksKpiButton } from "@/components/pipeline/EventWebhooksDialog";
 import { LocaleFlag } from "@/components/DebugBubble/components/LocaleFlag";
-import { AskActivityGateCopy } from "@/components/DebugBubble/SolveWithAiAgentDropdown";
+import {
+  AskActivityGateCopy,
+  SolveWithAiAgentDropdown,
+  type SolveWithAiAgentSelectPayload,
+} from "@/components/DebugBubble/SolveWithAiAgentDropdown";
+import {
+  buildProposalBlockerExplainPrompt,
+  type SolveWithAiAgentId,
+} from "@/components/DebugBubble/solveWithAiPrompt";
+import { McpRequiredForAiModal } from "@/components/mcp/McpRequiredForAiModal";
+import type { McpSetupTabId } from "@/components/mcp/mcpUrlHelpers";
 import { ValidationIssueDetailModal } from "@/components/diagnostics/ValidationIssueDetailModal";
+import { Bot } from "lucide-react";
 import { buildEntryKey } from "@/lib/entryKeyToPageUrl";
 import { ENTRY_ACTIVITY_WINDOW_DAYS } from "@shared/event-log-filters";
 import { TEXT_LIMITS_EXCEEDED_CODE, type TextLimitViolation } from "@shared/component-text-limits";
@@ -148,7 +160,7 @@ import { apiFetch, apiRequestWithAuth } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { assessSlugLocaleMatch, slugLocaleMismatchHint } from "@shared/slug-locale-heuristic";
 import { getSessionHeaders } from "@/lib/sessionHeaders";
-import { outcomesBackHref } from "@/lib/agents-tab";
+import { AGENTS_WEBHOOKS_HREF, outcomesBackHref } from "@/lib/agents-tab";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -328,6 +340,7 @@ type Proposal = {
   close_note?: string | null;
   closed_by?: string | null;
   closed_at?: number | null;
+  review_requested_at?: number | null;
   reviewer_action_at?: number | null;
   reviewer_action_by?: string | null;
   reviewer_action_by_actor?: Record<string, unknown>;
@@ -1524,9 +1537,26 @@ export function ProposalDetailPanel({
   const [escalateOpen, setEscalateOpen] = useState(false);
   const [escalateNote, setEscalateNote] = useState("");
   const [deescalateOpen, setDeescalateOpen] = useState(false);
+  const [askReviewOpen, setAskReviewOpen] = useState(false);
+  const [askReviewBlockerId, setAskReviewBlockerId] = useState<number | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const [mcpTab, setMcpTab] = useState<McpSetupTabId>("cursor");
+  const [mcpAgentId, setMcpAgentId] = useState<SolveWithAiAgentId>("copy-prompt");
+  const [mcpAgentLabel, setMcpAgentLabel] = useState("AI Agent");
+  const [mcpPrompt, setMcpPrompt] = useState("");
+  const [mcpPrefill, setMcpPrefill] = useState<string | undefined>();
   const addBlockerFormRef = useRef<HTMLDivElement>(null);
   const addBlockerInputRef = useRef<HTMLTextAreaElement>(null);
+
+  function openAskAgent(payload: SolveWithAiAgentSelectPayload) {
+    setMcpAgentId(payload.agentId);
+    setMcpTab(payload.setupTab);
+    setMcpAgentLabel(payload.label);
+    setMcpPrompt(payload.prompt);
+    setMcpPrefill(payload.prefillUrlPrefix);
+    setMcpOpen(true);
+  }
   const rejectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rejectToastDismissRef = useRef<(() => void) | null>(null);
 
@@ -1596,12 +1626,25 @@ export function ProposalDetailPanel({
       if (!res.ok) throw Object.assign(new Error(json.error || "Action failed"), { data: json });
       return json;
     },
-    onSuccess: (json) => {
+    onSuccess: (json, vars) => {
       adoptNextRef.current = true;
       qc.invalidateQueries({ queryKey: ["/api/admin/proposals"] });
       qc.invalidateQueries({ queryKey: ["/api/admin/entry-activity-count"] });
       qc.invalidateQueries({ queryKey: ["/api/versioning"] });
-      toast({ title: "Updated" });
+      if (vars.action === "request_review") {
+        setAskReviewOpen(false);
+        setAskReviewBlockerId(null);
+        if (json.reason === "in_review") {
+          toast({
+            title: "In review",
+            description: "Someone already claimed this proposal.",
+          });
+        } else {
+          toast({ title: "Review request sent" });
+        }
+      } else {
+        toast({ title: "Updated" });
+      }
       if (json.warnings?.length) {
         toast({
           title: plainWarningTitle(json.warnings as ProposalWarning[]),
@@ -1615,7 +1658,15 @@ export function ProposalDetailPanel({
       },
     ) => {
       const code = e.data?.code;
+      if (code === "no_webhook_subscription") {
+        setAskReviewOpen(true);
+        void qc.invalidateQueries({ queryKey: ["/api/admin/event-webhooks"] });
+        return;
+      }
       const plainByCode: Record<string, string> = {
+        cooldown: "You already asked for a review recently. Wait a few minutes before asking again.",
+        not_ready: e.message,
+        ui_only: "Ask for Review is only available in the staff UI.",
         entry_not_found:
           "That page (or draft) does not exist yet — create the page/draft first, or file an idea instead of edits.",
         sections_required:
@@ -1822,7 +1873,61 @@ export function ProposalDetailPanel({
   const isTerminal =
     p != null &&
     (p.status === "finished" || p.status === "rejected" || p.status === "withdrawn");
+  const me = (getDebugUserName() || "").trim().toLowerCase();
+  const foreignClaimActive = Boolean(
+    claimActive && claimActive.by.trim().toLowerCase() !== me,
+  );
   const blockersOpen = (p?.open_blocker_count ?? 0) > 0;
+  const askReviewReady =
+    p?.attention === "no_feedback" ||
+    p?.attention === "awaiting_rereview" ||
+    p?.attention === "predecessor_applied" ||
+    p?.attention === "blocked" ||
+    // Detail payload may omit attention; open blockers still mean staff can nudge.
+    (p?.attention == null && blockersOpen);
+  const askReviewCooldownMs =
+    p?.review_requested_at != null && Number.isFinite(p.review_requested_at)
+      ? Math.max(0, 5 * 60 * 1000 - (Date.now() - p.review_requested_at))
+      : 0;
+  const canAskReviewer =
+    Boolean(p) &&
+    !isTerminal &&
+    !p!.escalated &&
+    askReviewReady &&
+    (p!.proposer_username.trim().toLowerCase() === me ||
+      hasCapability("proposals_create") ||
+      hasCapability("proposals_review"));
+  /** Top bar: only when nothing is blocking — otherwise the control lives on each open blocker. */
+  const showAskReviewerTop = canAskReviewer && !foreignClaimActive && !blockersOpen;
+  const showAskReviewerOnBlocker = canAskReviewer && !foreignClaimActive && blockersOpen;
+  const showInReviewChip = Boolean(p && !isTerminal && foreignClaimActive && askReviewReady);
+
+  const openAskForReview = (blockerId: number | null = null) => {
+    setAskReviewBlockerId(blockerId);
+    setAskReviewOpen(true);
+  };
+
+  const askReviewWebhooksQuery = useQuery({
+    queryKey: ["/api/admin/event-webhooks"],
+    queryFn: async () => {
+      const res = await apiFetch("/api/admin/event-webhooks", { headers: headers() });
+      if (!res.ok) throw new Error("Could not load subscriptions");
+      return res.json() as Promise<{
+        config?: { subscriptions?: Record<string, Array<{ enabled?: boolean; url?: string }>> };
+      }>;
+    },
+    enabled: askReviewOpen,
+    staleTime: 15_000,
+  });
+  const hasReviewRequestHook = useMemo(() => {
+    const hooks =
+      askReviewWebhooksQuery.data?.config?.subscriptions?.proposal_review_requested ?? [];
+    return hooks.some((h) => Boolean(h.enabled && h.url?.trim()));
+  }, [askReviewWebhooksQuery.data]);
+  const askReviewFocusBlocker =
+    askReviewBlockerId != null
+      ? (p?.blockers ?? []).find((b) => b.id === askReviewBlockerId && b.status === "open")
+      : null;
   const overridingBlockers = blockersOpen && canOverrideBlockers;
   const approveBlocked = blockersOpen && !canOverrideBlockers;
   const openBlockers = (p?.blockers ?? []).filter((b) => b.status === "open");
@@ -2425,6 +2530,35 @@ export function ProposalDetailPanel({
                     Claim
                   </Button>
                 )}
+                {!isDrawer && showInReviewChip && !blockersOpen && claimActive ? (
+                  <Button
+                    variant="outline"
+                    disabled
+                    title="Someone already claimed this proposal"
+                    data-testid="button-in-review-proposal"
+                  >
+                    <IconLock className="h-4 w-4" aria-hidden />
+                    In review · {formatIssueActorLine(claimActive.by, asIssueActor(claimActive.actor))}
+                  </Button>
+                ) : null}
+                {!isDrawer && showAskReviewerTop ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => openAskForReview(null)}
+                    disabled={mut.isPending || rejectPending || askReviewCooldownMs > 0}
+                    title={
+                      askReviewCooldownMs > 0
+                        ? "You already asked recently"
+                        : "Ask the reviewer to look at this proposal. Does not publish."
+                    }
+                    data-testid="button-ask-reviewer"
+                  >
+                    <IconBell className="h-4 w-4" aria-hidden />
+                    {askReviewCooldownMs > 0 && p?.review_requested_at != null
+                      ? `Requested · ${formatProposalRelativeUpdatedAt(p.review_requested_at)}`
+                      : "Ask for Review"}
+                  </Button>
+                ) : null}
                 {showPrimaryEdits || showPrimaryIdeas ? (
                   <Button
                     variant="outline"
@@ -3127,7 +3261,72 @@ export function ProposalDetailPanel({
                         className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground"
                       />
                     ) : null}
-                    {b.status === "open" && canResolveUi && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <SolveWithAiAgentDropdown
+                        label="Ask agent"
+                        icon={Bot}
+                        prompt={buildProposalBlockerExplainPrompt({
+                          proposalId: p.id,
+                          title: p.title,
+                          kind: p.kind,
+                          status: p.status,
+                          blockerId: b.id,
+                          blockerStatus: b.status,
+                          staffSummary: b.staff_summary,
+                          body: b.body,
+                          authorLine: formatIssueActorLine(b.author, asIssueActor(b.author_actor)),
+                        })}
+                        buttonVariant="outline"
+                        size="sm"
+                        testId={`ask-blocker-${b.id}`}
+                        onAgentSelect={openAskAgent}
+                      />
+                      {b.status === "open" && showAskReviewerOnBlocker ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openAskForReview(b.id)}
+                          disabled={mut.isPending || rejectPending || askReviewCooldownMs > 0}
+                          title={
+                            askReviewCooldownMs > 0
+                              ? "You already asked recently"
+                              : "Ask the reviewer to re-check this feedback. Does not publish."
+                          }
+                          data-testid={`button-ask-reviewer-blocker-${b.id}`}
+                        >
+                          <IconBell className="h-3.5 w-3.5" aria-hidden />
+                          {askReviewCooldownMs > 0 && p.review_requested_at != null
+                            ? `Requested · ${formatProposalRelativeUpdatedAt(p.review_requested_at)}`
+                            : "Ask for Review"}
+                        </Button>
+                      ) : null}
+                      {b.status === "open" && showInReviewChip && claimActive ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled
+                          title="Someone already claimed this proposal"
+                          data-testid={`button-in-review-blocker-${b.id}`}
+                        >
+                          <IconLock className="h-3.5 w-3.5" aria-hidden />
+                          In review ·{" "}
+                          {formatIssueActorLine(claimActive.by, asIssueActor(claimActive.actor))}
+                        </Button>
+                      ) : null}
+                      {b.status === "resolved" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={mut.isPending}
+                          onClick={() =>
+                            mut.mutate({ action: "reopen_blocker", body: { blocker_id: b.id } })
+                          }
+                        >
+                          Reopen
+                        </Button>
+                      ) : null}
+                    </div>
+                    {b.status === "open" && canResolveUi ? (
                       <div className="space-y-2 pt-1">
                         <Textarea
                           placeholder="What changed (min 20 chars)"
@@ -3151,19 +3350,7 @@ export function ProposalDetailPanel({
                           Resolve (claimant)
                         </Button>
                       </div>
-                    )}
-                    {b.status === "resolved" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={mut.isPending}
-                        onClick={() =>
-                          mut.mutate({ action: "reopen_blocker", body: { blocker_id: b.id } })
-                        }
-                      >
-                        Reopen
-                      </Button>
-                    )}
+                    ) : null}
                   </div>
                 ))}
                 {!isTerminal ? (
@@ -3869,6 +4056,103 @@ export function ProposalDetailPanel({
             </AlertDialogContent>
           </AlertDialog>
 
+          <AlertDialog
+            open={askReviewOpen}
+            onOpenChange={(open) => {
+              setAskReviewOpen(open);
+              if (!open) setAskReviewBlockerId(null);
+            }}
+          >
+            <AlertDialogContent data-testid="dialog-ask-for-review">
+              {askReviewWebhooksQuery.isLoading || askReviewWebhooksQuery.isFetching ? (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Ask for Review</AlertDialogTitle>
+                    <AlertDialogDescription>Checking reviewer subscriptions…</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel data-testid="button-cancel-ask-for-review">
+                      Cancel
+                    </AlertDialogCancel>
+                  </AlertDialogFooter>
+                </>
+              ) : askReviewWebhooksQuery.isError || !hasReviewRequestHook ? (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Cannot ask for review yet</AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <p>
+                          Nothing is listening for reviewer wake-ups on this site. Ask for Review
+                          needs an enabled subscription for{" "}
+                          <code className="font-mono text-xs">proposal_review_requested</code>.
+                        </p>
+                        <p>Configure that hook, then come back and ask again. Nothing was sent.</p>
+                      </div>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel data-testid="button-dismiss-ask-for-review-no-webhook">
+                      Not now
+                    </AlertDialogCancel>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        setAskReviewOpen(false);
+                        setAskReviewBlockerId(null);
+                        setDetailLocation(AGENTS_WEBHOOKS_HREF);
+                      }}
+                      data-testid="button-configure-ask-reviewer-webhooks"
+                    >
+                      Configure subscriptions
+                    </Button>
+                  </AlertDialogFooter>
+                </>
+              ) : (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Ask for Review?</AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <p>
+                          Confirming wakes the subscribed reviewer bot for this proposal
+                          {askReviewFocusBlocker
+                            ? " and points them at this open feedback to re-check."
+                            : "."}
+                        </p>
+                        <p>
+                          It does not publish, approve, or clear blockers by itself. You can ask
+                          again after about five minutes.
+                        </p>
+                      </div>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel data-testid="button-cancel-ask-for-review">
+                      Cancel
+                    </AlertDialogCancel>
+                    <Button
+                      type="button"
+                      disabled={mut.isPending}
+                      onClick={() =>
+                        mut.mutate({
+                          action: "request_review",
+                          body:
+                            askReviewBlockerId != null
+                              ? { blocker_id: askReviewBlockerId }
+                              : {},
+                        })
+                      }
+                      data-testid="button-confirm-ask-for-review"
+                    >
+                      Confirm Ask for Review
+                    </Button>
+                  </AlertDialogFooter>
+                </>
+              )}
+            </AlertDialogContent>
+          </AlertDialog>
+
           <Dialog
             open={closeOpen}
             onOpenChange={(open) => {
@@ -4176,6 +4460,16 @@ export function ProposalDetailPanel({
           </Dialog>
         </>
       )}
+
+      <McpRequiredForAiModal
+        open={mcpOpen}
+        onOpenChange={setMcpOpen}
+        defaultTab={mcpTab}
+        agentId={mcpAgentId}
+        agentLabel={mcpAgentLabel}
+        prompt={mcpPrompt}
+        prefillUrlPrefix={mcpPrefill}
+      />
     </div>
   );
 }

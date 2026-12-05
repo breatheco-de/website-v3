@@ -1,5 +1,6 @@
 import { isProductionMode } from "@shared/paths";
 import { isGitHubAppConfigured, getOAuthCallbackUrl } from "./github-user-tokens";
+import { isBootstrapOpen } from "./bootstrap-seal";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
@@ -57,11 +58,13 @@ export function isStaffGitHubLoginAvailable(): boolean {
 }
 
 /**
- * Connection-token staff login is local/dev only.
- * Production always denies (ignore WEBLIFY_ALLOW_CONNECTION_TOKEN_STAFF).
- * When GitHub staff login is available, also deny unless the allow-env is set (non-production).
+ * Connection-token staff login:
+ * - Allowed during first-admin setup window (bootstrap open), including production.
+ * - Otherwise production always denies (ignore WEBLIFY_ALLOW_CONNECTION_TOKEN_STAFF).
+ * - When GitHub staff login is available (non-production), deny unless the allow-env is set.
  */
 export function isConnectionTokenStaffAllowed(): boolean {
+  if (isBootstrapOpen()) return true;
   if (isProductionMode()) return false;
   return !isStaffGitHubLoginAvailable() || isConnectionTokenStaffAllowEnvSet();
 }

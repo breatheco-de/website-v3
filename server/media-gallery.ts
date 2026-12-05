@@ -150,11 +150,12 @@ export class MediaGallery {
 
   constructor(contentFolder?: string) {
     this.contentFolderName = contentFolder || process.env.CONTENT_FOLDER || getDefaultContentFolder();
+    const projectRoot = getProjectRoot();
     this.contentDir = path.isAbsolute(this.contentFolderName)
       ? this.contentFolderName
-      : path.join(process.cwd(), this.contentFolderName);
+      : path.join(projectRoot, this.contentFolderName);
     this.imagesDir = path.join(this.contentDir, "images");
-    this.imagesUrlPrefix = `/${path.relative(process.cwd(), this.contentDir)}/images/`;
+    this.imagesUrlPrefix = `/${path.relative(projectRoot, this.contentDir)}/images/`;
     this.registryPath = path.join(this.contentDir, "image-registry.json");
     // Do NOT initialize siteGCSProvider here — GCS may not be initialized yet
     // at module-load time. It is resolved lazily on first use.

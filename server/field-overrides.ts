@@ -63,6 +63,7 @@ import {
   getEntryContentDir,
   hasLiveLocaleFile,
 } from "./draft-entry";
+import { diagnoseMissingVariant } from "./versioning/missing-variant";
 import { isEntryDetached } from "./shared-layout-entry";
 import { resolveCommonTemplatePath } from "./shared-layout-paths";
 import { isCommonField } from "@shared/field-scope";
@@ -226,6 +227,7 @@ export function resolveMappedFieldsLayerPath(opts: {
   storage: MappedFieldsStorage;
   error?: string;
   statusCode?: number;
+  code?: string;
 } {
   const layer = resolveMappedFieldsLayerFile(opts);
   return { ...layer, storage: mappedFieldsStorageFor(opts.contentType, opts.contentRoot) };
@@ -245,6 +247,7 @@ function resolveMappedFieldsLayerFile(opts: {
   resolvedVariant: string | null;
   error?: string;
   statusCode?: number;
+  code?: string;
 } {
   const { contentType, slug, locale, contentRoot } = opts;
   const variant =
@@ -279,13 +282,21 @@ function resolveMappedFieldsLayerFile(opts: {
     const fileName = `${variant}.${locale}.yml`;
     const filePath = path.join(entryDir, fileName);
     if (opts.requireExists !== false && !fs.existsSync(filePath)) {
+      const gone = diagnoseMissingVariant({
+        contentType,
+        slug,
+        locale,
+        variant,
+        contentRoot,
+      });
       return {
         filePath,
         fileName,
         isVariantLayer: true,
         resolvedVariant: variant,
-        error: `Variant file not found: ${fileName}`,
+        error: gone.error,
         statusCode: 404,
+        code: gone.code,
       };
     }
     return { filePath, fileName, isVariantLayer: true, resolvedVariant: variant };
@@ -584,6 +595,7 @@ export function writeMappedFields(
       success: false,
       error: layer.error,
       statusCode: layer.statusCode || 404,
+      ...(layer.code ? { code: layer.code } : {}),
       isVariantLayer: layer.isVariantLayer,
     };
   }

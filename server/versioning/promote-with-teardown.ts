@@ -42,6 +42,7 @@ import {
   isReservedTemplateVariantSlug,
 } from "../shared-layout-paths";
 import { attachedOverlayStructureError, isEntryDetached, isSharedLayoutType } from "../shared-layout-entry";
+import { withStructureIntervenors } from "../staff-intervenors";
 import { hasAnyLiveLocale, liveLocaleFileName } from "../draft-entry";
 import { validateYamlIdentity } from "../validate-content-identity";
 import {
@@ -496,9 +497,15 @@ export async function promoteVariantWithOptionalTeardown(
         ok: false,
         code: "attached_draft_structure",
         error: `Cannot promote: ${structureErr}`,
-        details: {
-          property_path: Array.isArray(parsedForStructure?.sections) && parsedForStructure!.sections.length > 0 ? "sections" : "layout",
-        },
+        details: withStructureIntervenors(
+          {
+            property_path:
+              Array.isArray(parsedForStructure?.sections) && parsedForStructure!.sections.length > 0
+                ? "sections"
+                : "layout",
+          },
+          contentType,
+        ),
       };
     }
   }

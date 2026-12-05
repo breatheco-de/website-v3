@@ -12,7 +12,6 @@ import {
   platformSitesYmlLocalFilename,
   platformSitesYmlReadKeys,
   platformUserStoreGcsKey,
-  platformUserStoreLocalFilename,
   runtimeIssuesStateReadKeys,
   siteSyncGcsKey,
   SYNC_FILENAMES,
@@ -145,7 +144,7 @@ export function resolveArtifactMeta(
         contentType: "application/json",
         gcsKey: platformUserStoreGcsKey(),
         readKeys: userStoreReadKeys(),
-        localPath: path.join(process.cwd(), platformUserStoreLocalFilename()),
+        localPath: getUsersStateLocalPath(),
       };
     case "sync-state": {
       const folder = siteFolder!;

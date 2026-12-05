@@ -5,6 +5,47 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-05"
+    summary: "Friendly draft-gone codes when saving a published/discarded variant"
+    agent_impact:
+      - "Saving a missing draft/variant returns code draft_already_live (locale is live) or draft_missing (not live) with a plain message — not a raw file path. Nothing was written."
+      - "update_fields / edit-sections MCP fails include warnings + next_actions: read live without variant (or list_variants); do not retry the same variant."
+      - "Stress: skip (mutate fail path only)."
+    tools_changed: false
+    paths:
+      - shared/missing-variant.ts
+      - server/versioning/missing-variant.ts
+      - server/content-editor.ts
+      - server/field-write-router.ts
+      - server/field-overrides.ts
+      - mcp-server/tools/pages.ts
+  - date: "2026-12-05"
+    summary: "Staff UI Ask reviewer emits proposal_review_requested"
+    agent_impact:
+      - "New Event Webhook type proposal_review_requested (staff UI Ask reviewer only — not update_proposal). Subscribe the reviewer bot the same way as proposal_created / proposal_revised."
+      - "Payload: attention (incl. blocked), open_blocker_count, kind, optional blocker_id when staff asks from an open blocker. Wake may mean re-check open feedback, not only first-pass review."
+      - "Stress: N/A (no MCP tool change)."
+    tools_changed: false
+    paths:
+      - server/content-proposals/service.ts
+      - server/events/event-webhooks.ts
+      - server/events/types.ts
+      - mcp-server/explain/proposals.md
+      - client/src/pages/ProposalsPage.tsx
+  - date: "2026-12-05"
+    summary: "staff_intervenors on capability denies and detach handoffs"
+    agent_impact:
+      - "forbidden / denyResponse may include staff_intervenors (roles + holder_count + ask_line only — no person names). Prefer ask_line over inventing who to ask."
+      - "Detach / attached-structure fails (attached_draft_structure, attached_sections_refused, detached_not_supported) may include staff_intervenors with holders (names_allowed) for content_edit_structure. Use those names in staff_summary / human asks when present; empty holder_count → ask a user admin to assign the listed roles."
+      - "Stress: skip (fail-payload enrichment only). No new tools."
+    tools_changed: false
+    paths:
+      - server/user-store.ts
+      - server/staff-intervenors.ts
+      - mcp-server/lib/auth.ts
+      - mcp-server/tools/proposals.ts
+      - mcp-server/explain/shared-layout.md
+      - mcp-server/explain/proposals.md
   - date: "2026-12-01"
     summary: "MCP content-write quota (author + site) with Error Log visibility"
     agent_impact:

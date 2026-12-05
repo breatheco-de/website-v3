@@ -43,15 +43,15 @@ Every integration below uses the same four blocks:
 
 ---
 
-### PostgreSQL
+### Embedded SQLite (app data)
 
-**What it does:** Stores staff accounts, sessions, and related app data. It is **not** where page YAML / marketing content lives (that lives in the content files / GitHub).
+**What it does:** Stores staff accounts, sessions, jobs, and related app data on disk. It is **not** where page YAML / marketing content lives (that lives in the content files / GitHub).
 
-**When you need it:** Always for staff login and CMS auth.
+**When you need it:** Always for staff login and CMS auth — created automatically on first boot; no managed database to provision.
 
-**What to monitor:** Database size, connection count, backup success, managed-DB plan limits.
+**What to monitor:** Disk space for the data directory, backup of app DBs with the host, Sidequest / app DB file health.
 
-**Cost notes:** Often **$0–30/mo** on a small managed instance; higher if you keep huge session history or many environments.
+**Cost notes:** **$0** beyond VPS disk. No managed Postgres bill.
 
 ---
 
@@ -328,7 +328,7 @@ Illustrative **CMS-adjacent** spend (excludes Stripe % of tuition and human Curs
 | Cost center | Low | Mid | High |
 |---|---:|---:|---:|
 | Hosting / VPS | $20–40 | $40–80 | $100–200 |
-| Postgres | $0–15 | $15–30 | $50+ |
+| Embedded SQLite (disk) | $0 | $0 | $0 (disk only) |
 | GCS | $2–8 | $8–25 | $40–80 |
 | BigQuery storage | $1–5 | $5–15 | $20–40 |
 | BigQuery queries | $5–20 | $20–60 | $100–300+ |
@@ -352,7 +352,7 @@ Use this once a month (or after a busy agent week):
 4. **Hosting** — CPU/RAM headroom for app + background worker.  
 5. **Browser Rendering** — capture volume (bulk OG regen?).  
 6. **SEO research** — fresh pulls vs cache; budget confirms.  
-7. **Postgres** — size and backups.  
+7. **SQLite / app data** — disk size and backups of the data directory.  
 8. **Stripe** (if used) — fees vs enrollment volume (commerce, not hosting).  
 9. **Purchase feed** — sample program still shows purchases in GA when sales happened (POS or Stripe).  
 10. **Quotas** — GitHub or analytics errors that looked like “empty data.”

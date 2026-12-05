@@ -31,6 +31,7 @@ import {
   isTemplateVersioningSlug,
   listLiveLocales,
 } from "./draft-entry";
+import { diagnoseMissingVariant } from "./versioning/missing-variant";
 import { runInternalLinkGate } from "./internal-link-gate";
 import { runConsentGate } from "./consent-gate";
 import {
@@ -232,6 +233,7 @@ import {
   isSharedLayoutType,
   isTemplateVersioningSlug,
   rejectAttachedStructuralEdit,
+  TEMPLATE_VERSIONING_SLUG,
 } from "./shared-layout-entry";
 import { abCheckPageLock } from "./ab-testing/state";
 import {
@@ -932,11 +934,20 @@ export async function editContent(request: ContentEditRequest): Promise<{
         fallbackLocale: "",
       });
       if (!fs.existsSync(templateFilePath)) {
+        if (hasVariant && variant) {
+          const gone = diagnoseMissingVariant({
+            contentType,
+            // Template shells live at the type root (versioning slug), not the entry folder.
+            slug: TEMPLATE_VERSIONING_SLUG,
+            locale,
+            variant,
+            contentRoot,
+          });
+          return { success: false, error: gone.error, errorCode: gone.code };
+        }
         return {
           success: false,
-          error: hasVariant
-            ? `Template variant not found: ${folder}/${variantTemplateBasename(variant, locale)}`
-            : `Shared template not found: ${folder}/${liveTemplateBasename(locale)}`,
+          error: `Shared template not found: ${folder}/${liveTemplateBasename(locale)}`,
         };
       }
       const rawTemplate = fs.readFileSync(templateFilePath, "utf-8");
@@ -971,6 +982,16 @@ export async function editContent(request: ContentEditRequest): Promise<{
 
     const { data: localeData, filePath, error: loadError, isSharedTemplate } = ci.loadLocaleData(contentType, slug, locale, variant, version);
     if (!localeData || loadError) {
+      if (hasVariant && variant) {
+        const gone = diagnoseMissingVariant({
+          contentType,
+          slug,
+          locale,
+          variant,
+          contentRoot,
+        });
+        return { success: false, error: gone.error, errorCode: gone.code };
+      }
       return { success: false, error: loadError || `Content file not found` };
     }
 

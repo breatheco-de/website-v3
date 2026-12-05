@@ -15,6 +15,7 @@ import {
   parseProposalSort,
   parseProposerActorType,
   PROPOSAL_CLAIM_TTL_MS,
+  PROPOSAL_REVIEW_REQUEST_COOLDOWN_MS,
   proposalQueryTerms,
   toProposalSummary,
   type ProposalEntryInput,
@@ -4733,5 +4734,208 @@ describe("attach_variant and agent-invented session ids", () => {
     });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("session_mismatch");
+  });
+});
+
+describe("request_review", () => {
+  beforeEach(() => {
+    resetPipelineDbCache();
+    clearSiteSqliteCacheForTests();
+    rmSite();
+    ensurePipelineDb(SITE, { skipBackup: true });
+  });
+
+  afterEach(() => {
+    resetPipelineDbCache();
+    clearSiteSqliteCacheForTests();
+    rmSite();
+    vi.useRealTimers();
+  });
+
+  async function openEdits(svc: ReturnType<typeof makeService>, slug = "ask-review") {
+    const created = await svc.create(
+      {
+        title: "Ask review",
+        summary: "Replace the live CTA title with a clearer next step for this Spanish blog post. ".repeat(2),
+        entries: [sampleEntry({ slug })],
+      },
+      { username: "alice" },
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("create failed");
+    return created.proposal;
+  }
+
+  it("emits proposal_review_requested when a webhook is configured", async () => {
+    const svc = createProposalService({
+      site: SITE,
+      issueExists: () => true,
+      captureBaseline: (entry) => {
+        const values: Record<string, unknown> = {};
+        for (const u of entry.updates) values[u.field_path] = "Old title";
+        return { values };
+      },
+      applyUpdates: async () => ({ ok: true }),
+      hasProposalReviewRequestWebhook: () => true,
+    });
+    const proposal = await openEdits(svc, "emit-ok");
+    expect(toProposalSummary(proposal).attention).toBe("no_feedback");
+    const beforeAuthor = proposal.author_content_at;
+    const beforeReviewer = proposal.reviewer_action_at;
+
+    const res = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.emitted).toBe(true);
+    expect(res.proposal.review_requested_at).toBeTruthy();
+    expect(res.proposal.author_content_at).toBe(beforeAuthor);
+    expect(res.proposal.reviewer_action_at).toBe(beforeReviewer);
+
+    const events = listEvents({ site: SITE, type: "proposal_review_requested", limit: 5 });
+    expect(events.some((e) => e.payload?.proposal_id === proposal.id)).toBe(true);
+  });
+
+  it("refuses when no webhook listens", async () => {
+    const svc = makeService();
+    const proposal = await openEdits(svc, "no-hook");
+    const res = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("no_webhook_subscription");
+    expect(svc.get(proposal.id)?.review_requested_at).toBeNull();
+  });
+
+  it("enforces cooldown after a successful ask", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
+    const svc = createProposalService({
+      site: SITE,
+      issueExists: () => true,
+      captureBaseline: () => ({ values: { "call_to_action.title": "Old title" } }),
+      applyUpdates: async () => ({ ok: true }),
+      hasProposalReviewRequestWebhook: () => true,
+    });
+    const proposal = await openEdits(svc, "cooldown");
+    const first = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(first.ok).toBe(true);
+    const second = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(second.ok).toBe(false);
+    if (!second.ok) {
+      expect(second.code).toBe("cooldown");
+      expect(second.retry_after_ms).toBeGreaterThan(0);
+      expect(second.retry_after_ms!).toBeLessThanOrEqual(PROPOSAL_REVIEW_REQUEST_COOLDOWN_MS);
+    }
+    vi.setSystemTime(new Date(Date.now() + PROPOSAL_REVIEW_REQUEST_COOLDOWN_MS + 1));
+    const third = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(third.ok).toBe(true);
+  });
+
+  it("returns in_review without emitting when a foreign claim is active", async () => {
+    const svc = createProposalService({
+      site: SITE,
+      issueExists: () => true,
+      captureBaseline: () => ({ values: { "call_to_action.title": "Old title" } }),
+      applyUpdates: async () => ({ ok: true }),
+      hasProposalReviewRequestWebhook: () => true,
+    });
+    const proposal = await openEdits(svc, "in-review");
+    await svc.update(proposal.id, "claim", {
+      username: "bob",
+      actor: { type: "mcp", role: "proposal_reviewer", model: "xai/grok-4" },
+    });
+    const res = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.emitted).toBe(false);
+    expect(res.reason).toBe("in_review");
+    expect(listEvents({ site: SITE, type: "proposal_review_requested", limit: 5 })).toHaveLength(0);
+  });
+
+  it("refuses MCP callers; allows blocked with optional blocker_id focus", async () => {
+    const svc = createProposalService({
+      site: SITE,
+      issueExists: () => true,
+      captureBaseline: () => ({ values: { "call_to_action.title": "Old title" } }),
+      applyUpdates: async () => ({ ok: true }),
+      hasProposalReviewRequestWebhook: () => true,
+    });
+    const proposal = await openEdits(svc, "mcp-block");
+    const mcp = await svc.update(proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "mcp", role: "copy_editor", model: "x" },
+    });
+    expect(mcp.ok).toBe(false);
+    if (!mcp.ok) expect(mcp.code).toBe("ui_only");
+
+    await svc.update(proposal.id, "add_blocker", {
+      username: "bob",
+      actor: { type: "mcp", role: "proposal_reviewer", model: "x" },
+      body: "The Spanish CTA still names the old program so readers land on the wrong page. Rename it before approve. ".repeat(
+        2,
+      ),
+      staff_summary: STAFF_SUMMARY,
+    });
+    const after = svc.get(proposal.id)!;
+    expect(toProposalSummary(after).attention).toBe("blocked");
+    const openId = after.blockers.find((b) => b.status === "open")!.id;
+    const blocked = await svc.update(after.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+      blocker_id: openId,
+    });
+    expect(blocked.ok).toBe(true);
+    if (!blocked.ok) return;
+    expect(blocked.emitted).toBe(true);
+    const events = listEvents({ site: SITE, type: "proposal_review_requested", limit: 5 });
+    const hit = events.find((e) => e.payload?.proposal_id === after.id);
+    expect(hit?.payload?.blocker_id).toBe(openId);
+    expect(hit?.payload?.attention).toBe("blocked");
+  });
+
+  it("allows awaiting_rereview after the author revises", async () => {
+    const svc = createProposalService({
+      site: SITE,
+      issueExists: () => true,
+      captureBaseline: () => ({ values: { "call_to_action.title": "Old title" } }),
+      applyUpdates: async () => ({ ok: true }),
+      hasProposalReviewRequestWebhook: () => true,
+    });
+    const proposal = await openEdits(svc, "rereview");
+    const revised = await svc.update(proposal.id, "revise_entries", {
+      username: "alice",
+      actor: { type: "ui" },
+      entries: [
+        sampleEntry({
+          slug: "rereview",
+          updates: [{ field_path: "call_to_action.title", value: "Newer title" }],
+        }),
+      ],
+    });
+    expect(revised.ok).toBe(true);
+    if (!revised.ok) return;
+    expect(toProposalSummary(revised.proposal).attention).toBe("awaiting_rereview");
+    const res = await svc.update(revised.proposal.id, "request_review", {
+      username: "alice",
+      actor: { type: "ui" },
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.emitted).toBe(true);
   });
 });

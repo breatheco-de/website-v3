@@ -182,6 +182,46 @@ _draft:
     if (!bad.ok) expect(bad.code).toBe("invalid_locale_slug");
   });
 
+  it("returns draft_already_live when the draft file is gone and live exists", async () => {
+    fs.unlinkSync(path.join(contentRoot, "blog", "post-a", "draft.en.yml"));
+    const result = await applyFieldUpdates({
+      contentType: "blog",
+      slug: "post-a",
+      locale: "en",
+      variant: "draft",
+      mode: "draft_only",
+      updates: [{ field_path: "title", value: "Too late" }],
+      author: "tester",
+      contentRoot,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("draft_already_live");
+      expect(result.error).toMatch(/published or discarded/i);
+      expect((result.details as { live_exists?: boolean })?.live_exists).toBe(true);
+    }
+  });
+
+  it("returns draft_missing when the draft and live locale are both gone", async () => {
+    fs.unlinkSync(path.join(contentRoot, "blog", "post-a", "draft.en.yml"));
+    fs.unlinkSync(path.join(contentRoot, "blog", "post-a", "en.yml"));
+    const result = await applyFieldUpdates({
+      contentType: "blog",
+      slug: "post-a",
+      locale: "en",
+      variant: "draft",
+      mode: "draft_only",
+      updates: [{ field_path: "title", value: "Gone" }],
+      author: "tester",
+      contentRoot,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("draft_missing");
+      expect(result.error).toMatch(/no longer exists/i);
+    }
+  });
+
   it("rejects variants with traffic", async () => {
     fs.writeFileSync(
       path.join(contentRoot, "blog", "post-a", "versioning.yml"),

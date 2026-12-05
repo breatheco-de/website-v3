@@ -7,7 +7,7 @@ vi.mock("../lib/content.js", () => ({
 }));
 vi.mock("../lib/auth.js", () => ({
   checkCap: vi.fn(async () => true),
-  denyResponse: (cap: string) => ({ content: [{ type: "text", text: JSON.stringify({ success: false, code: "denied", cap }) }] }),
+  denyResponse: async (cap: string) => ({ content: [{ type: "text", text: JSON.stringify({ success: false, code: "denied", cap }) }] }),
   denyUnlessContentViewOrSeo: vi.fn(async () => null),
 }));
 vi.mock("../lib/seo-cluster-inventory.js", () => ({

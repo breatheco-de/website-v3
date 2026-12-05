@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs";
 import type { Request, Response, NextFunction } from "express";
+import { getProjectRoot } from "@shared/paths";
 import { getSiteConfigs, hasMultipleSites, type SiteConfig } from "./site-config";
 // (getSiteConfigs also feeds the alias→canonical redirect map below)
 import { ContentIndex } from "./content-index";
@@ -68,11 +69,12 @@ function constructSiteContextMap(): { map: Map<string, SiteContext>; defaultSite
   // data leakage.
   let isFirstSite = true;
 
+  const projectRoot = getProjectRoot();
   for (const config of configs) {
     const contentRoot = path.isAbsolute(config.contentFolder)
       ? config.contentFolder
-      : path.join(process.cwd(), config.contentFolder);
-    const contentRootName = path.relative(process.cwd(), contentRoot);
+      : path.join(projectRoot, config.contentFolder);
+    const contentRootName = path.relative(projectRoot, contentRoot);
     const mg = new MediaGallery(config.contentFolder);
     const database = new DatabaseManager(contentRoot, mg);
     const ci = new ContentIndex(config.contentFolder, database);

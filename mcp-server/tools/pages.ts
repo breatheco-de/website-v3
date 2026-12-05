@@ -568,6 +568,62 @@ async function callEditSectionsApi(
           }),
         };
       }
+      if (data.code === "draft_already_live" || data.code === "draft_missing") {
+        const live = data.code === "draft_already_live";
+        return {
+          error: fail(errMsg, {
+            code: String(data.code),
+            details: {
+              variant: params.variant ?? null,
+              locale: params.locale,
+              live_exists: live,
+            },
+            warnings: [
+              {
+                code: String(data.code),
+                message: live
+                  ? "The draft/variant file is gone and this locale is live — usually published or discarded while you still held the variant. Nothing was written. Do not retry the same variant."
+                  : "The draft/variant file is gone and this locale is not live. Nothing was written. Do not retry the same variant.",
+              },
+            ],
+            next_actions: live
+              ? [
+                  {
+                    tool: "get_entry_content",
+                    reason: "Read the live locale (omit variant) before editing further.",
+                    priority: "required" as const,
+                    args_hint: {
+                      slug: params.slug,
+                      locale: params.locale,
+                      contentType: params.contentType,
+                    },
+                  },
+                  {
+                    tool: "update_fields",
+                    reason:
+                      "If more edits are needed, write the live page (omit variant; confirm_live_edit when versioning requires it) or create a fresh draft first.",
+                    priority: "recommended" as const,
+                    args_hint: {
+                      slug: params.slug,
+                      locale: params.locale,
+                      contentType: params.contentType,
+                    },
+                  },
+                ]
+              : [
+                  {
+                    tool: "list_variants",
+                    reason: "See whether any draft/variant remains for this entry.",
+                    priority: "required" as const,
+                    args_hint: {
+                      slug: params.slug,
+                      contentType: params.contentType,
+                    },
+                  },
+                ],
+          }),
+        };
+      }
       if (/Section index \d+ does not exist/.test(errMsg)) {
         return {
           error: fail(errMsg, {

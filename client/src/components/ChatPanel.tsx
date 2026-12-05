@@ -21,6 +21,8 @@ interface ChatPanelProps<T extends ChatMessage = ChatMessage> {
   onClose?: () => void;
   inputRef?: RefObject<HTMLInputElement>;
   inputDisabled?: boolean;
+  /** When set and there are no messages, replaces the default visitor welcome. */
+  emptyState?: ReactNode;
   className?: string;
 }
 
@@ -36,6 +38,7 @@ export function ChatPanel<T extends ChatMessage = ChatMessage>({
   onClose,
   inputRef: externalInputRef,
   inputDisabled,
+  emptyState,
   className,
 }: ChatPanelProps<T>) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -70,10 +73,12 @@ export function ChatPanel<T extends ChatMessage = ChatMessage>({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 && !isLoading && (
-          <div className="text-center text-muted-foreground text-sm py-8">
-            <p className="font-medium mb-1">Welcome!</p>
-            <p>Ask us anything about our programs, locations, or admissions process.</p>
-          </div>
+          emptyState ?? (
+            <div className="text-center text-muted-foreground text-sm py-8">
+              <p className="font-medium mb-1">Welcome!</p>
+              <p>Ask us anything about our programs, locations, or admissions process.</p>
+            </div>
+          )
         )}
 
         {messages.map((msg, i) => (
