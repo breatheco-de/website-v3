@@ -1,0 +1,11 @@
+{
+  "files.exclude": {
+    "**/isolate-*-v8.log": true
+  },
+  "files.watcherExclude": {
+    "**/isolate-*-v8.log": true
+  },
+  "search.exclude": {
+    "**/isolate-*-v8.log": true
+  }
+}

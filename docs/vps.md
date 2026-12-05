@@ -517,7 +517,7 @@ The heartbeat is not a lock. The page reads it when someone opens the detail. If
 
 The web app never launches `perf record`, including on a dev machine. Outside production the page does not look for the heartbeat.
 
-Web keeps `--perf-basic-prof-only-functions` in `ecosystem.config.cjs`. That flag only writes the name map. Without it the page shows addresses instead of JavaScript function names. The diagnostics worker passes the same flag when it forks; the recorder does not sample that worker.
+Web keeps `--perf-basic-prof-only-functions` in `ecosystem.config.cjs` on Linux only. That flag writes the name map under `/tmp`. Without it the page shows addresses instead of JavaScript function names. The diagnostics worker passes the same flag when it forks on Linux; the recorder does not sample that worker. On macOS the flag is omitted — it dumps `isolate-*-v8.log` into the repo cwd and does not produce useful perf maps.
 
 ### Install (once, as root)
 

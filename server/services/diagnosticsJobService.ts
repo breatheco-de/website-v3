@@ -724,13 +724,19 @@ async function finalizeJob(
 
 function forkDiagnosticsChild(): ChildProcess {
   const workerFile = path.join(getPackageRoot(), "scripts/validation/diagnostics-worker.ts");
+  // Linux only: /tmp/perf-*.map for stack symbolication. On macOS the flag
+  // dumps isolate-*-v8.log into cwd and does not help local debugging.
+  const execArgv = ["--import", "tsx"];
+  if (process.platform === "linux") {
+    execArgv.push("--perf-basic-prof-only-functions");
+  }
   return fork(workerFile, [], {
     cwd: getProjectRoot(),
     // Do not inherit WEBLIFY_PROCESS=web — otherwise ContentIndex thinks this
     // fork may enqueue index_refresh (and hits Unknown job type).
     env: { ...process.env, DIAGNOSTICS_WORKER: "1", WEBLIFY_PROCESS: "" },
     stdio: ["inherit", "inherit", "inherit", "ipc"],
-    execArgv: ["--import", "tsx", "--perf-basic-prof-only-functions"],
+    execArgv,
   });
 }
 

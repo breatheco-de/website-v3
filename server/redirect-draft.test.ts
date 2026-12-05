@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./sync-state", () => ({ markFileAsModified: vi.fn() }));
 
+import { resetPathCaches, setProjectRootForTests } from "@shared/paths";
 import { ContentIndex } from "./content-index";
 import { resetRegistry } from "./content-types";
 import { addDraftRedirect, removeDraftRedirect, screenPublishedRedirects } from "./redirect-draft";
@@ -37,6 +38,8 @@ beforeEach(() => {
   write("pages/about/draft.en.yml", { slug: "about", title: "About (draft)", meta: { redirects: ["/en/about-old"] }, sections: [] });
   write("pages/contact/en.yml", { slug: "contact", title: "Contact", meta: { redirects: ["/en/reach-us"] }, sections: [] });
   process.chdir(tempDir);
+  resetPathCaches();
+  setProjectRootForTests(tempDir);
   resetVariableManagerCache();
   resetRegistry(contentRoot);
   ci = new ContentIndex(contentRoot);
@@ -46,6 +49,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   process.chdir(ORIGINAL_CWD);
+  resetPathCaches();
+  setProjectRootForTests(null);
   resetRegistry(contentRoot);
   resetVariableManagerCache();
   fs.rmSync(tempDir, { recursive: true, force: true });

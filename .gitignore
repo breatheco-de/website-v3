@@ -40,8 +40,9 @@ marketing-content/.*-state.txt
 .env
 .env.local
 
-# Log files
+# Log files (includes Node/V8 isolate-*-v8.log dumps from --prof / --perf-basic-prof*)
 *.log
+isolate-*-v8.log
 
 # Lighthouse / PSI report JSON files (keep .gitkeep, ignore dated report files)
 reports/lighthouse/**/*.json

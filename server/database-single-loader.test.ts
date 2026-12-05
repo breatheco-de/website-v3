@@ -125,7 +125,7 @@ describe("mergeEntryOwnedPage (entry owns its layout)", () => {
 });
 
 describe("loadMergedSinglePage static shared-layout", () => {
-  const ci = () => new ContentIndex("site_test", new DatabaseManager(contentRoot));
+  const ci = () => new ContentIndex(contentRoot, new DatabaseManager(contentRoot));
 
   it("returns null for a missing slug (no empty single.*.yml shell)", async () => {
     const page = await loadMergedSinglePage(ci(), "blog", "mejores-agentes-de-codigo8", "es");

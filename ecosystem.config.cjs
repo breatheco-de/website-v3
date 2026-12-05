@@ -9,13 +9,20 @@ const root = __dirname;
 /** @type {import('pm2').StartOptions[]} */
 const apps = [];
 
+// Linux only: enables /tmp/perf-*.map for stack symbolication.
+// On macOS the same flag dumps isolate-*-v8.log into cwd and does not help.
+const webNodeArgs = ["--max-old-space-size=2048"];
+if (process.platform === "linux") {
+  webNodeArgs.unshift("--perf-basic-prof-only-functions");
+}
+
 apps.push({
   name: "web",
   cwd: root,
   script: "dist/index.js",
   instances: 1,
   exec_mode: "fork",
-  node_args: ["--perf-basic-prof-only-functions", "--max-old-space-size=2048"],
+  node_args: webNodeArgs,
   kill_timeout: 10_000,
   env: {
     NODE_ENV: "production",

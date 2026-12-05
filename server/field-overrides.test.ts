@@ -215,7 +215,8 @@ sections: []
     );
     expect(result.success).toBe(false);
     expect(result.statusCode).toBe(404);
-    expect(result.error).toMatch(/not found/i);
+    expect(result.code).toBe("draft_already_live");
+    expect(result.error).toMatch(/published or discarded/i);
   });
 
   it("auto-resolves all-draft when no live locale file", () => {
