@@ -1,13 +1,25 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { FileCode, List, Maximize2, Minimize2, Pencil, Save, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -30,6 +42,15 @@ import {
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
+import { ItemEditModal, type EditorConfig } from "@/components/databases/ItemEditModal";
+import { getDebugToken, resolveAuthorName } from "@/hooks/useDebugAuth";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
+import {
+  parseExactEntryMarkdownBinding,
+  shouldConfirmEntryUnbindOnSave,
+} from "./markdownEntryBinding";
+import { MarkdownVariableChooserDialog } from "./MarkdownVariableChooserDialog";
 import "./prose-preview.css";
 
 interface TocPreviewItem {
@@ -74,6 +95,39 @@ function extractTocFromMarkdown(markdown: string): TocPreviewItem[] {
   return items;
 }
 
+type FieldSource = "original" | "db_override" | "ct_override" | "entry_default";
+
+type FieldProvenanceRow = {
+  field: string;
+  effective: unknown;
+  source: FieldSource;
+  calculated?: boolean;
+  group?: "seo";
+  deprecated_locked?: boolean;
+};
+
+type ProvenanceResponse = {
+  hasDatabase: boolean;
+  fields: FieldProvenanceRow[];
+  layerFileName?: string;
+  isVariantLayer?: boolean;
+};
+
+type ContentTypeConfig = {
+  editor?: Record<string, EditorConfig>;
+  database?: { slug?: string } | null;
+};
+
+export interface MarkdownEntryFieldEditContext {
+  contentType: string;
+  slug: string;
+  locale: string;
+  /** Page/draft variant (same as Fields tab), not the section component variant. */
+  variant?: string;
+  /** Resolved entry value for chooser preview (may be empty). */
+  resolvedPreview?: string;
+}
+
 interface MarkdownEditorFieldProps {
   value: string;
   onChange: (value: string) => void;
@@ -81,7 +135,19 @@ interface MarkdownEditorFieldProps {
   /** When set, shows a TOC on/off toggle next to Edit Markdown */
   showToc?: boolean;
   onShowTocChange?: (showToc: boolean) => void;
+  /**
+   * When the field value is an exact `{{ entry.* }}` binding, enables the
+   * chooser and Fields-tab pencil path for editing variable content.
+   */
+  entryFieldEdit?: MarkdownEntryFieldEditContext;
   "data-testid"?: string;
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = getDebugToken();
+  if (token) headers["X-Debug-Token"] = token;
+  return headers;
 }
 
 export function MarkdownEditorField({
@@ -90,9 +156,85 @@ export function MarkdownEditorField({
   label = "Content",
   showToc,
   onShowTocChange,
+  entryFieldEdit,
   "data-testid": testId,
 }: MarkdownEditorFieldProps) {
+  const { toast } = useToast();
   const [modalOpen, setModalOpen] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [openedFromChooser, setOpenedFromChooser] = useState(false);
+  const [variableLoading, setVariableLoading] = useState(false);
+  const [levelChooserRow, setLevelChooserRow] = useState<FieldProvenanceRow | null>(null);
+  const [editing, setEditing] = useState<{
+    field: string;
+    level: "database" | "content_type";
+    value: unknown;
+  } | null>(null);
+  const [variantConfirmOpen, setVariantConfirmOpen] = useState(false);
+  const variantConfirmRef = useRef<{ resolve: (ok: boolean) => void } | null>(null);
+  const [provenanceMeta, setProvenanceMeta] = useState<{
+    hasDatabase: boolean;
+    isVariantLayer: boolean;
+    layerFileName?: string;
+  } | null>(null);
+
+  const binding = useMemo(() => parseExactEntryMarkdownBinding(value), [value]);
+  const canEditVariableContent = !!(
+    entryFieldEdit?.contentType &&
+    entryFieldEdit?.slug &&
+    binding
+  );
+
+  const variantParam =
+    typeof entryFieldEdit?.variant === "string" &&
+    entryFieldEdit.variant.trim() &&
+    entryFieldEdit.variant.trim() !== "default"
+      ? entryFieldEdit.variant.trim()
+      : undefined;
+
+  const { data: ctConfig } = useQuery<ContentTypeConfig>({
+    queryKey: ["/api/content-types", entryFieldEdit?.contentType, "config"],
+    queryFn: () =>
+      fetch(`/api/content-types/${entryFieldEdit!.contentType}/config`).then((r) => r.json()),
+    enabled: !!entryFieldEdit?.contentType && (chooserOpen || !!editing || !!levelChooserRow),
+  });
+
+  const { data: dbEditor } = useQuery<Record<string, EditorConfig>>({
+    queryKey: ["/api/databases", ctConfig?.database?.slug, "editor-config"],
+    queryFn: async () => {
+      const dbSlug = ctConfig?.database?.slug;
+      if (!dbSlug) return {};
+      const res = await fetch(`/api/databases/${dbSlug}`);
+      if (!res.ok) return {};
+      const data = await res.json();
+      return (data.config?.editor as Record<string, EditorConfig>) || {};
+    },
+    enabled: !!ctConfig?.database?.slug && (chooserOpen || !!editing || !!levelChooserRow),
+  });
+
+  const editorMap = useMemo(
+    () => ({ ...(dbEditor || {}), ...(ctConfig?.editor || {}) }),
+    [ctConfig?.editor, dbEditor],
+  );
+
+  const { data: attachStatus } = useQuery<{ detached?: boolean }>({
+    queryKey: [
+      "/api/content",
+      entryFieldEdit?.contentType,
+      entryFieldEdit?.slug,
+      "attach-status",
+      entryFieldEdit?.locale,
+    ],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/content/${encodeURIComponent(entryFieldEdit!.contentType)}/${encodeURIComponent(entryFieldEdit!.slug)}/attach-status?locale=${encodeURIComponent(entryFieldEdit!.locale)}`,
+      );
+      if (!res.ok) return { detached: false };
+      return res.json();
+    },
+    enabled: !!entryFieldEdit?.contentType && !!entryFieldEdit?.slug && !!editing,
+    staleTime: 30_000,
+  });
 
   const tocItems = extractTocFromMarkdown(value);
   const charCount = value.length;
@@ -101,6 +243,117 @@ export function MarkdownEditorField({
   const tocActive = showToc === true;
 
   const previewLines = value.split("\n").filter((l) => l.trim().length > 0).slice(0, 6);
+
+  const handleEditClick = () => {
+    if (binding) {
+      setChooserOpen(true);
+      return;
+    }
+    setOpenedFromChooser(false);
+    setModalOpen(true);
+  };
+
+  const handleEditLink = () => {
+    setChooserOpen(false);
+    setOpenedFromChooser(true);
+    setModalOpen(true);
+  };
+
+  const openPencilForRow = useCallback(
+    (row: FieldProvenanceRow, hasDatabase: boolean) => {
+      if (row.calculated || row.field.startsWith("_") || row.group === "seo") {
+        toast({
+          title: "Cannot edit this field",
+          description: "This entry field is read-only from here.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (row.deprecated_locked) {
+        toast({
+          title: "Field is retired",
+          description: "This field cannot take a new value.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (row.source === "ct_override" || (!hasDatabase && row.source === "entry_default")) {
+        setEditing({ field: row.field, level: "content_type", value: row.effective });
+        return;
+      }
+      if (row.source === "db_override") {
+        setEditing({ field: row.field, level: "database", value: row.effective });
+        return;
+      }
+      if (!hasDatabase) {
+        setEditing({ field: row.field, level: "content_type", value: row.effective });
+        return;
+      }
+      setLevelChooserRow(row);
+    },
+    [toast],
+  );
+
+  const handleEditVariableContent = async () => {
+    if (!binding || !entryFieldEdit?.contentType || !entryFieldEdit?.slug) return;
+    setVariableLoading(true);
+    try {
+      const q = new URLSearchParams({ locale: entryFieldEdit.locale || "en" });
+      if (variantParam) q.set("variant", variantParam);
+      const res = await fetch(
+        `/api/content-types/${encodeURIComponent(entryFieldEdit.contentType)}/field-provenance/${encodeURIComponent(entryFieldEdit.slug)}?${q}`,
+      );
+      if (!res.ok) {
+        throw new Error("Failed to load where this field is stored");
+      }
+      const data = (await res.json()) as ProvenanceResponse;
+      const row = data.fields.find((f) => f.field === binding.fieldPath);
+      if (!row) {
+        throw new Error(
+          `Field "${binding.fieldPath}" was not found on this entry. Check Field Mappings.`,
+        );
+      }
+      setProvenanceMeta({
+        hasDatabase: !!data.hasDatabase,
+        isVariantLayer: !!data.isVariantLayer || !!variantParam,
+        layerFileName: data.layerFileName,
+      });
+      setChooserOpen(false);
+      openPencilForRow(row, !!data.hasDatabase);
+    } catch (err) {
+      toast({
+        title: "Could not open variable content",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+      // Stay on chooser — do not open brace editor.
+    } finally {
+      setVariableLoading(false);
+    }
+  };
+
+  const confirmVariantSaveIfNeeded = async (): Promise<boolean> => {
+    if (!provenanceMeta?.isVariantLayer) return true;
+    return new Promise((resolve) => {
+      variantConfirmRef.current = { resolve };
+      setVariantConfirmOpen(true);
+    });
+  };
+
+  const invalidateAfterFieldSave = () => {
+    if (!entryFieldEdit) return;
+    void queryClient.invalidateQueries({
+      queryKey: [
+        "/api/content-types",
+        entryFieldEdit.contentType,
+        "field-provenance",
+        entryFieldEdit.slug,
+      ],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["/api/content-types", entryFieldEdit.contentType, "db-overrides", entryFieldEdit.slug],
+    });
+  };
 
   return (
     <>
@@ -134,7 +387,7 @@ export function MarkdownEditorField({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setModalOpen(true)}
+              onClick={handleEditClick}
               data-testid="button-edit-markdown"
             >
               <Pencil className="mr-1.5 h-3.5 w-3.5" />
@@ -177,6 +430,11 @@ export function MarkdownEditorField({
                 {tocItems.length} heading{tocItems.length !== 1 ? "s" : ""}
               </Badge>
             )}
+            {binding && (
+              <Badge variant="outline" className="text-xs font-normal" data-testid="badge-entry-binding">
+                Entry variable
+              </Badge>
+            )}
           </div>
 
           {tocItems.length > 0 && (
@@ -215,11 +473,195 @@ export function MarkdownEditorField({
         </div>
       </div>
 
+      {binding && (
+        <MarkdownVariableChooserDialog
+          open={chooserOpen}
+          onOpenChange={setChooserOpen}
+          expression={binding.expression}
+          fieldPath={binding.fieldPath}
+          resolvedPreview={entryFieldEdit?.resolvedPreview}
+          canEditVariableContent={canEditVariableContent}
+          variableContentLoading={variableLoading}
+          onEditVariableContent={() => void handleEditVariableContent()}
+          onEditLink={handleEditLink}
+        />
+      )}
+
+      <Dialog
+        open={!!levelChooserRow}
+        onOpenChange={(v) => {
+          if (!v) setLevelChooserRow(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md" data-testid="dialog-markdown-override-level">
+          <DialogHeader>
+            <DialogTitle>Where should this override live?</DialogTitle>
+            <DialogDescription>
+              Choose how{" "}
+              <code className="font-mono text-xs">{levelChooserRow?.field}</code> is stored.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm text-muted-foreground">
+            <p>
+              <span className="font-medium text-foreground">Database override</span> — Updates the
+              cached database value across listings and this page.
+            </p>
+            <p>
+              <span className="font-medium text-foreground">Content type override</span> — Updates
+              this page&apos;s YAML only for this locale.
+            </p>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => {
+                if (!levelChooserRow) return;
+                setEditing({
+                  field: levelChooserRow.field,
+                  level: "database",
+                  value: levelChooserRow.effective,
+                });
+                setLevelChooserRow(null);
+              }}
+              data-testid="button-markdown-choose-db-level"
+            >
+              Database override
+            </Button>
+            <Button
+              className="w-full sm:w-auto"
+              onClick={() => {
+                if (!levelChooserRow) return;
+                setEditing({
+                  field: levelChooserRow.field,
+                  level: "content_type",
+                  value: levelChooserRow.effective,
+                });
+                setLevelChooserRow(null);
+              }}
+              data-testid="button-markdown-choose-ct-level"
+            >
+              Content type override
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={variantConfirmOpen}
+        onOpenChange={(v) => {
+          if (!v) {
+            variantConfirmRef.current?.resolve(false);
+            variantConfirmRef.current = null;
+            setVariantConfirmOpen(false);
+          }
+        }}
+      >
+        <AlertDialogContent data-testid="dialog-markdown-variant-save-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Save to variant file?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You are editing{" "}
+              <code className="font-mono text-xs">
+                {provenanceMeta?.layerFileName || variantParam}
+              </code>
+              , not the published{" "}
+              <code className="font-mono text-xs">{entryFieldEdit?.locale || "en"}.yml</code>.
+              Continue saving to the variant layer?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                variantConfirmRef.current?.resolve(false);
+                variantConfirmRef.current = null;
+              }}
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                variantConfirmRef.current?.resolve(true);
+                variantConfirmRef.current = null;
+                setVariantConfirmOpen(false);
+              }}
+            >
+              Save to variant
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {editing && entryFieldEdit && (
+        <ItemEditModal
+          onlyFields={[editing.field]}
+          editorOverrides={editorMap}
+          overrideLevel={editing.level}
+          contentType={entryFieldEdit.contentType}
+          dbName={editing.level === "database" ? ctConfig?.database?.slug : undefined}
+          item={{ [editing.field]: editing.value }}
+          title={`Edit ${editing.field}`}
+          entryDetached={!!attachStatus?.detached}
+          onClose={() => setEditing(null)}
+          onSave={async (built) => {
+            if (editing.level === "content_type") {
+              const ok = await confirmVariantSaveIfNeeded();
+              if (!ok) {
+                throw new Error("Save cancelled — no changes written.");
+              }
+            }
+            const headers = await authHeaders();
+            const author = await resolveAuthorName();
+            if (editing.level === "database") {
+              const res = await fetch(
+                `/api/content-types/${encodeURIComponent(entryFieldEdit.contentType)}/db-overrides/${encodeURIComponent(entryFieldEdit.slug)}`,
+                {
+                  method: "PUT",
+                  headers,
+                  body: JSON.stringify({ fields: built, author: author || undefined }),
+                },
+              );
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error((err as { error?: string }).error || "Failed to save database override");
+              }
+            } else {
+              const res = await fetch(
+                `/api/content-types/${encodeURIComponent(entryFieldEdit.contentType)}/field-overrides/${encodeURIComponent(entryFieldEdit.slug)}`,
+                {
+                  method: "PUT",
+                  headers,
+                  body: JSON.stringify({
+                    locale: entryFieldEdit.locale,
+                    variant: variantParam,
+                    fields: built,
+                    author: author || undefined,
+                  }),
+                },
+              );
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error((err as { error?: string }).error || "Failed to save field");
+              }
+            }
+            invalidateAfterFieldSave();
+            toast({
+              title: "Variable content saved",
+              description: `Updated ${editing.field}. The section link is unchanged.`,
+            });
+          }}
+        />
+      )}
+
       <MarkdownEditorModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(open) => {
+          setModalOpen(open);
+          if (!open) setOpenedFromChooser(false);
+        }}
         value={value}
         onChange={onChange}
+        guardExactEntryUnbind={openedFromChooser}
       />
     </>
   );
@@ -230,6 +672,8 @@ interface MarkdownEditorModalProps {
   onOpenChange: (open: boolean) => void;
   value: string;
   onChange: (value: string) => void;
+  /** When true, saving a draft that is no longer an exact entry binding asks for confirm. */
+  guardExactEntryUnbind?: boolean;
 }
 
 function MarkdownEditorModal({
@@ -237,14 +681,17 @@ function MarkdownEditorModal({
   onOpenChange,
   value,
   onChange,
+  guardExactEntryUnbind = false,
 }: MarkdownEditorModalProps) {
   const [draft, setDraft] = useState(value);
   const [showPreview, setShowPreview] = useState(true);
+  const [unbindConfirmOpen, setUnbindConfirmOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (open) {
       setDraft(value);
+      setUnbindConfirmOpen(false);
     }
   }, [open, value]);
 
@@ -254,9 +701,17 @@ function MarkdownEditorModal({
     }
   }, [open]);
 
-  const handleSave = () => {
+  const applySave = () => {
     onChange(draft);
     onOpenChange(false);
+  };
+
+  const handleSave = () => {
+    if (shouldConfirmEntryUnbindOnSave(value, draft, guardExactEntryUnbind)) {
+      setUnbindConfirmOpen(true);
+      return;
+    }
+    applySave();
   };
 
   const handleCancel = () => {
@@ -294,185 +749,206 @@ function MarkdownEditorModal({
   const previewMarkdown = useMemo(() => normalizeMathDelimiters(draft), [draft]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex flex-col p-0 gap-0"
-        style={{ maxWidth: "95vw", width: "95vw", height: "90vh", maxHeight: "90vh" }}
-        onKeyDown={handleKeyDown}
-      >
-        <DialogHeader className="flex-none border-b border-border px-4 py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <DialogTitle className="flex items-center gap-2">
-                <FileCode className="h-5 w-5" />
-                Markdown Editor
-              </DialogTitle>
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-xs font-normal">
-                  {charCount.toLocaleString()} chars
-                </Badge>
-                <Badge variant="secondary" className="text-xs font-normal">
-                  {wordCount.toLocaleString()} words
-                </Badge>
-                {hasChanges && (
-                  <Badge variant="outline" className="text-xs font-normal text-destructive border-destructive/40">
-                    Unsaved changes
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent
+          className="flex flex-col p-0 gap-0"
+          style={{ maxWidth: "95vw", width: "95vw", height: "90vh", maxHeight: "90vh" }}
+          onKeyDown={handleKeyDown}
+        >
+          <DialogHeader className="flex-none border-b border-border px-4 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <DialogTitle className="flex items-center gap-2">
+                  <FileCode className="h-5 w-5" />
+                  Markdown Editor
+                </DialogTitle>
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="text-xs font-normal">
+                    {charCount.toLocaleString()} chars
                   </Badge>
-                )}
+                  <Badge variant="secondary" className="text-xs font-normal">
+                    {wordCount.toLocaleString()} words
+                  </Badge>
+                  {hasChanges && (
+                    <Badge variant="outline" className="text-xs font-normal text-destructive border-destructive/40">
+                      Unsaved changes
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowPreview(!showPreview)}
+                  data-testid="button-toggle-preview"
+                >
+                  {showPreview ? (
+                    <>
+                      <Minimize2 className="mr-1.5 h-3.5 w-3.5" />
+                      Hide Preview
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
+                      Show Preview
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowPreview(!showPreview)}
-                data-testid="button-toggle-preview"
-              >
-                {showPreview ? (
-                  <>
-                    <Minimize2 className="mr-1.5 h-3.5 w-3.5" />
-                    Hide Preview
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="mr-1.5 h-3.5 w-3.5" />
-                    Show Preview
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </DialogHeader>
+          </DialogHeader>
 
-        <div className="flex-none border-b border-border bg-muted/20 px-4 py-2 space-y-1.5 text-sm text-muted-foreground">
-          <p>
-            Math uses{" "}
-            <code className="text-xs bg-muted px-1 rounded text-foreground">\(...\)</code>{" "}
-            inline and{" "}
-            <code className="text-xs bg-muted px-1 rounded text-foreground">\[...\]</code>{" "}
-            for display (LaTeX). Prices stay as{" "}
-            <code className="text-xs bg-muted px-1 rounded text-foreground">$99</code>
-            {" "}— a single <code className="text-xs bg-muted px-1 rounded">$</code> is not math.
-          </p>
-          <details className="text-xs">
-            <summary className="cursor-pointer text-foreground font-medium">
-              Read more (advanced)
-            </summary>
-            <ul className="mt-2 list-disc pl-5 font-mono space-y-1">
-              <li>shared/markdown-math.ts</li>
-              <li>server/markdown-enhance.ts</li>
-              <li>
-                Published articles: KaTeX HTML from the server enhance cache (same family as
-                Shiki). This preview runs KaTeX in-browser.
-              </li>
-            </ul>
-          </details>
-        </div>
-
-        <div className="flex-1 flex min-h-0">
-          <div className={cn("flex flex-col min-h-0", showPreview ? "w-1/2 border-r border-border" : "w-full")}>
-            <div className="flex-none px-3 py-1.5 border-b border-border bg-muted/20">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Markdown
-              </span>
-            </div>
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={handleTabKey}
-              className="flex-1 w-full resize-none bg-background p-4 font-mono text-sm outline-none"
-              spellCheck={false}
-              data-testid="textarea-markdown-editor"
-            />
+          <div className="flex-none border-b border-border bg-muted/20 px-4 py-2 space-y-1.5 text-sm text-muted-foreground">
+            <p>
+              Math uses{" "}
+              <code className="text-xs bg-muted px-1 rounded text-foreground">\(...\)</code>{" "}
+              inline and{" "}
+              <code className="text-xs bg-muted px-1 rounded text-foreground">\[...\]</code>{" "}
+              for display (LaTeX). Prices stay as{" "}
+              <code className="text-xs bg-muted px-1 rounded text-foreground">$99</code>
+              {" "}— a single <code className="text-xs bg-muted px-1 rounded">$</code> is not math.
+            </p>
+            <details className="text-xs">
+              <summary className="cursor-pointer text-foreground font-medium">
+                Read more (advanced)
+              </summary>
+              <ul className="mt-2 list-disc pl-5 font-mono space-y-1">
+                <li>shared/markdown-math.ts</li>
+                <li>server/markdown-enhance.ts</li>
+                <li>
+                  Published articles: KaTeX HTML from the server enhance cache (same family as
+                  Shiki). This preview runs KaTeX in-browser.
+                </li>
+              </ul>
+            </details>
           </div>
 
-          {showPreview && (
-            <div className="flex w-1/2 flex-col min-h-0">
+          <div className="flex-1 flex min-h-0">
+            <div className={cn("flex flex-col min-h-0", showPreview ? "w-1/2 border-r border-border" : "w-full")}>
               <div className="flex-none px-3 py-1.5 border-b border-border bg-muted/20">
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Preview
+                  Markdown
                 </span>
               </div>
-              <ScrollArea className="flex-1">
-                <div className="p-6 prose-preview">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm, [remarkMath, remarkMathOptions]]}
-                    rehypePlugins={[[rehypeKatex, rehypeKatexOptions]]}
-                    components={{
-                      // Draw ```mermaid fences live instead of showing them as code.
-                      // node.data.meta carries the fence info string (e.g. "speed=0.7"),
-                      // same as server/markdown-enhance.ts reads from the fenced block.
-                      code: ({ className, children, node, ...props }) => {
-                        if (isMermaidCodeNode(node)) {
-                          const source = collectHastText(node).trim();
-                          return (
-                            <MermaidFenceChart
-                              source={source}
-                              speed={speedFromMeta(node)}
-                              duration={durationFromMeta(node)}
-                              showWarnings
-                              phoneCheck
-                            />
-                          );
-                        }
-                        return (
-                          <code className={className} {...props}>
-                            {children}
-                          </code>
-                        );
-                      },
-                      // Mermaid fences render as <figure>, not <pre><code>; unwrap the
-                      // <pre> wrapper in that case so the figure is not nested inside it.
-                      pre: ({ children, node, ...props }) => {
-                        const codeChild = node?.children.find(
-                          (c): c is HastElement => c.type === "element" && c.tagName === "code",
-                        );
-                        if (isMermaidCodeNode(codeChild)) {
-                          return <>{children}</>;
-                        }
-                        return <pre {...props}>{children}</pre>;
-                      },
-                    }}
-                  >
-                    {previewMarkdown}
-                  </ReactMarkdown>
-                </div>
-              </ScrollArea>
+              <textarea
+                ref={textareaRef}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={handleTabKey}
+                className="flex-1 w-full resize-none bg-background p-4 font-mono text-sm outline-none"
+                spellCheck={false}
+                data-testid="textarea-markdown-editor"
+              />
             </div>
-          )}
-        </div>
 
-        <DialogFooter className="flex-none border-t border-border px-4 py-3">
-          <div className="flex w-full items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              Press Ctrl+S to save, Esc to cancel
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCancel}
-                data-testid="button-markdown-cancel"
-              >
-                <X className="mr-1.5 h-3.5 w-3.5" />
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleSave}
-                data-testid="button-markdown-save"
-              >
-                <Save className="mr-1.5 h-3.5 w-3.5" />
-                Save
-              </Button>
-            </div>
+            {showPreview && (
+              <div className="flex w-1/2 flex-col min-h-0">
+                <div className="flex-none px-3 py-1.5 border-b border-border bg-muted/20">
+                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Preview
+                  </span>
+                </div>
+                <ScrollArea className="flex-1">
+                  <div className="p-6 prose-preview">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm, [remarkMath, remarkMathOptions]]}
+                      rehypePlugins={[[rehypeKatex, rehypeKatexOptions]]}
+                      components={{
+                        code: ({ className, children, node, ...props }) => {
+                          if (isMermaidCodeNode(node)) {
+                            const source = collectHastText(node).trim();
+                            return (
+                              <MermaidFenceChart
+                                source={source}
+                                speed={speedFromMeta(node)}
+                                duration={durationFromMeta(node)}
+                                showWarnings
+                                phoneCheck
+                              />
+                            );
+                          }
+                          return (
+                            <code className={className} {...props}>
+                              {children}
+                            </code>
+                          );
+                        },
+                        pre: ({ children, node, ...props }) => {
+                          const codeChild = node?.children.find(
+                            (c): c is HastElement => c.type === "element" && c.tagName === "code",
+                          );
+                          if (isMermaidCodeNode(codeChild)) {
+                            return <>{children}</>;
+                          }
+                          return <pre {...props}>{children}</pre>;
+                        },
+                      }}
+                    >
+                      {previewMarkdown}
+                    </ReactMarkdown>
+                  </div>
+                </ScrollArea>
+              </div>
+            )}
           </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+          <DialogFooter className="flex-none border-t border-border px-4 py-3">
+            <div className="flex w-full items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Press Ctrl+S to save, Esc to cancel
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCancel}
+                  data-testid="button-markdown-cancel"
+                >
+                  <X className="mr-1.5 h-3.5 w-3.5" />
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSave}
+                  data-testid="button-markdown-save"
+                >
+                  <Save className="mr-1.5 h-3.5 w-3.5" />
+                  Save
+                </Button>
+              </div>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={unbindConfirmOpen} onOpenChange={setUnbindConfirmOpen}>
+        <AlertDialogContent data-testid="dialog-markdown-unbind-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace the variable link?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You&apos;re replacing the link with fixed text on this section. Other entries
+              will not feed this field anymore. The entry&apos;s own content is unchanged —
+              only this section&apos;s link is removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-markdown-unbind-cancel">
+              Keep editing
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={applySave}
+              data-testid="button-markdown-unbind-confirm"
+            >
+              Replace link
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

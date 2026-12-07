@@ -97,6 +97,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { RichTextArea } from "./RichTextArea";
 import { MarkdownEditorField } from "./MarkdownEditorField";
+import type { MarkdownEntryFieldEditContext } from "./MarkdownEditorField";
+import { parseExactEntryMarkdownBinding } from "./markdownEntryBinding";
 import { SectionBindingDialog } from "./SectionBindingDialog";
 import { LinkPicker } from "./LinkPicker";
 import { ImageWithStylePicker } from "./ImageWithStylePicker";
@@ -210,6 +212,34 @@ function getValueAtFieldPath(obj: unknown, fieldPath: string): unknown {
     current = (current as Record<string, unknown>)[part];
   }
   return current;
+}
+
+/** Context for MarkdownEditorField when the section can open the Fields pencil path. */
+function buildMarkdownEntryFieldEdit(
+  fieldValue: string,
+  opts: {
+    contentType?: string;
+    slug?: string;
+    locale?: string;
+    variant?: string;
+    singleEntry?: Record<string, unknown>;
+  },
+): MarkdownEntryFieldEditContext | undefined {
+  if (!opts.contentType || !opts.slug) return undefined;
+  const binding = parseExactEntryMarkdownBinding(fieldValue);
+  let resolvedPreview = "";
+  if (binding && opts.singleEntry) {
+    const raw = getValueAtFieldPath(opts.singleEntry, binding.fieldPath);
+    if (typeof raw === "string") resolvedPreview = raw;
+    else if (raw != null) resolvedPreview = String(raw);
+  }
+  return {
+    contentType: opts.contentType,
+    slug: opts.slug,
+    locale: opts.locale || "en",
+    variant: opts.variant,
+    resolvedPreview,
+  };
 }
 
 /** Collect dot-paths whose string leaves contain `{{ ... }}` (mirrors server extractVariableFields). */
@@ -6510,6 +6540,13 @@ export function SectionEditorPanel({
                         value={currentValue}
                         onChange={(md) => updateProperty(fieldPath, md)}
                         label={fieldLabel}
+                        entryFieldEdit={buildMarkdownEntryFieldEdit(currentValue, {
+                          contentType,
+                          slug,
+                          locale,
+                          variant,
+                          singleEntry,
+                        })}
                         {...(supportsArticleToc
                           ? {
                               showToc: showTocValue,
@@ -8561,6 +8598,13 @@ export function SectionEditorPanel({
                               value={currentValue}
                               onChange={(md) => handleChange(md)}
                               label={itemLabel}
+                              entryFieldEdit={buildMarkdownEntryFieldEdit(currentValue, {
+                                contentType,
+                                slug,
+                                locale,
+                                variant,
+                                singleEntry,
+                              })}
                               data-testid={`props-markdown-${arrayFieldLabel}-${index}`}
                             />
                           </div>
