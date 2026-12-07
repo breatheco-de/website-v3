@@ -181,3 +181,24 @@ export function userStoreReadKeys(): string[] {
     legacyGlobalSyncGcsKey(SYNC_FILENAMES.usersState),
   ];
 }
+
+/** Encrypted durability blobs (Survive redeploys) — not plain sync JSON. */
+export function durabilityProposalsHotKey(site: string): string {
+  return `durability/proposals/${site}/hot.enc`;
+}
+
+export function durabilityProposalsArchiveKey(site: string, yearMonth: string): string {
+  return `durability/proposals/${site}/archive-${yearMonth}.enc`;
+}
+
+export function durabilityProposalsArchivePrefix(site: string): string {
+  return `durability/proposals/${site}/archive-`;
+}
+
+export function durabilityLeadsHotKey(site: string): string {
+  return `durability/leads/${site}/hot.enc`;
+}
+
+export function durabilityConfigGcsKey(): string {
+  return "multisite-global/durability-config.json";
+}

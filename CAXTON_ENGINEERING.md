@@ -39,7 +39,7 @@ These are the intentional shapes of the system — more important than raw LOC:
 4. **Page-level A/B** — full YAML experiment arms, sticky hashed traffic splits, staff-only allocation, promote-to-ship; not in-app feature flags or section skins.
 5. **DAM-lite media** — asset registry, hash dedupe, tag-driven WebP/AVIF srcset, auto-tag, usage integrity, async optimize.
 6. **1 persona → 1 product** — audience ownership forced per SKU; no shared persona catalog across offers.
-7. **Ephemeral disk + dual-plane durability** — disposable release trees rehydrated from content GitHub (YAML) and GCS (media + sidecars).
+7. **Ephemeral disk + dual-plane durability** — disposable release trees rehydrated from content GitHub (YAML) and GCS (media + sidecars). Opt-in **Survive redeploys** (Cloud Sync) also syncs open proposals, undelivered lead recovery, staff sessions, and MCP OAuth so true ephemeral hosts stay usable without Postgres.
 8. **Layered merge → release gates** — Husky → PR CI (MCP-hard / fixture-backed Vitest) → MCP stress harness (latency / payload / burst) → detached VPS deploy with content flush, migration dry-run, empty-page render gate, and health rollback (§20).
 
 ---

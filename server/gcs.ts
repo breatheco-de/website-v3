@@ -67,6 +67,7 @@ export interface GcsPlatformArchitecture {
   sitesYml: GcsKeyProbe;
   userStore: GcsKeyProbe;
   mcpAuthSamples: string[];
+  durabilitySamples: string[];
 }
 
 export interface GcsArchitectureDiagnostics {
@@ -594,7 +595,8 @@ class GCSClient {
         userStoreKeys[0],
         userStoreKeys.slice(1),
       ),
-      mcpAuthSamples: await this.listSampleKeys("mcp-auth/", 3),
+      mcpAuthSamples: await this.listSampleKeys("mcp-auth/", 8),
+      durabilitySamples: await this.listSampleKeys("durability/", 5),
     };
   }
 

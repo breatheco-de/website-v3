@@ -459,6 +459,22 @@ export function registerProposalRoutes(app: Express): void {
     if (!auth) return;
     const svc = siteService(req, res);
     if (!svc) return;
+    {
+      const { awaitDurabilityReady, isSiteDurabilityHydrated, getDurabilityStatus, isSurviveRedeploysActive } =
+        await import("../durability");
+      const site = siteName(res);
+      if (site && isSurviveRedeploysActive()) {
+        await awaitDurabilityReady(site);
+        if (!isSiteDurabilityHydrated(site)) {
+          res.status(503).json({
+            error: "Restoring open work from cloud storage…",
+            code: "durability_hydrating",
+            status: getDurabilityStatus(site),
+          });
+          return;
+        }
+      }
+    }
     const body = req.body as CreateProposalInput;
     const result = await svc.create(
       {

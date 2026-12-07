@@ -3516,4 +3516,87 @@ export function registerProposalTools(
       }
     },
   );
+
+  mcp.tool(
+    "restore_proposal_history",
+    "Load one month of older closed proposals from cloud archives (Survive redeploys). " +
+      "Browse-only: does not change live pages; revise/apply stay refused. " +
+      "Requires confirm_restore_proposal_history: true. Skip ids that already exist locally. " +
+      "Needs content_view, proposals_create, or proposals_review. Stress: skip (confirm-gated).",
+    {
+      year_month: z.string().describe("Archive month YYYY-MM"),
+      confirm_restore_proposal_history: z
+        .boolean()
+        .optional()
+        .describe("Required true after confirming with the user"),
+      site: z.string().optional().describe(SITE_PARAM_DESC),
+    },
+    async (args) => {
+      const denied = await requireProposeListCap(mcpToken, grants);
+      if (denied) return denied;
+      const siteResult = resolveSiteContext(args.site);
+      if (!siteResult.ok) return siteFailResult(siteResult.error, "restore_proposal_history", args);
+      if (args.confirm_restore_proposal_history !== true) {
+        return actionRequired({
+          action_required: "confirm_restore_proposal_history",
+          message:
+            "Ask the user which month of closed proposal history to load, then re-call with confirm_restore_proposal_history: true. Restored rows are browse-only.",
+          details: {
+            year_month: args.year_month,
+            hint: "list months via Cloud Sync / admin proposal-archives when needed",
+          },
+          next_actions: [
+            {
+              tool: "restore_proposal_history",
+              args: {
+                year_month: args.year_month,
+                confirm_restore_proposal_history: true,
+                site: args.site,
+              },
+              reason: "Confirm restore of that month's closed proposals",
+            },
+          ],
+        });
+      }
+      try {
+        const { restoreProposalHistoryMonth, getDurabilityStatus, listProposalArchiveMonths } =
+          await import("../../server/durability/index.js");
+        const result = await restoreProposalHistoryMonth(siteResult.contentFolder, args.year_month, {
+          confirm: true,
+        });
+        const months = await listProposalArchiveMonths(siteResult.contentFolder);
+        return ok({
+          ...result,
+          available_months: months,
+          durability: getDurabilityStatus(siteResult.contentFolder),
+          warnings: [
+            {
+              code: "restored_browse_only",
+              message:
+                "Imported closed proposals are read-only history. They do not change live YAML. Existing local ids were skipped.",
+            },
+          ],
+          side_effects: [
+            {
+              kind: "proposal_history_restored",
+              summary: `Imported ${result.imported} closed proposal(s) for ${result.year_month}; skipped ${result.skipped}.`,
+            },
+          ],
+          next_actions: [
+            {
+              tool: "list_proposals",
+              args: { site: args.site },
+              reason: "Browse restored closed proposals",
+            },
+          ],
+        });
+      } catch (e) {
+        const { getDurabilityStatus } = await import("../../server/durability/index.js");
+        return fail((e as Error).message, {
+          code: "restore_failed",
+          details: { durability: getDurabilityStatus(siteResult.contentFolder) },
+        });
+      }
+    },
+  );
 }

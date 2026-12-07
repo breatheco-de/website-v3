@@ -5,6 +5,17 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-07"
+    summary: "Survive redeploys — restore_proposal_history for older closed proposals"
+    agent_impact:
+      - "New tool restore_proposal_history loads one YYYY-MM archive; requires confirm_restore_proposal_history: true; restored rows are browse-only."
+      - "Survive redeploys is opt-in in Cloud Sync; when off, open proposals / MCP OAuth / sessions / lead recovery do not sync to GCS."
+      - "Stress: skip (confirm-gated restore)."
+    tools_changed: true
+    paths:
+      - mcp-server/tools/proposals.ts
+      - server/durability/
+      - docs/runbooks/survive-redeploys.md
   - date: "2026-12-05"
     summary: "Friendly draft-gone codes when saving a published/discarded variant"
     agent_impact:

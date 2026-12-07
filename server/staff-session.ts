@@ -11,6 +11,7 @@ import {
   scheduleEncryptedGcsWrite,
   encryptedGcsRead,
 } from "./encrypted-blob-store";
+import { isSurviveRedeploysActive } from "./durability/config";
 
 const LOCAL_FILE = path.join(process.cwd(), "data", "staff-sessions.json");
 const GCS_FILE = "staff-sessions.enc";
@@ -35,7 +36,7 @@ async function ensureLoaded(): Promise<void> {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     try {
-      const gcsRaw = await encryptedGcsRead(GCS_FILE);
+      const gcsRaw = isSurviveRedeploysActive() ? await encryptedGcsRead(GCS_FILE) : null;
       const localRaw = readLocalJson(LOCAL_FILE);
       const raw = gcsRaw || localRaw;
       if (raw) {
@@ -69,7 +70,9 @@ function persist(): void {
   } catch (err) {
     console.error("[staff-session] local write failed:", (err as Error).message);
   }
-  scheduleEncryptedGcsWrite(GCS_FILE, () => payload);
+  if (isSurviveRedeploysActive()) {
+    scheduleEncryptedGcsWrite(GCS_FILE, () => payload);
+  }
 }
 
 export async function createStaffSession(username: string): Promise<StaffSessionRecord> {

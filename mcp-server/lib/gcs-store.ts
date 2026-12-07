@@ -16,6 +16,8 @@
  */
 
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { Storage } from "@google-cloud/storage";
 
 const ALGO = "aes-256-gcm";
@@ -29,6 +31,18 @@ let storage: Storage | null = null;
 let bucketName: string = "";
 let encryptionKey: Buffer | null = null;
 let _ready = false;
+
+/** Survive redeploys opt-in (same file as server/durability/config.ts). */
+function isSurviveRedeploysEnabled(): boolean {
+  try {
+    const p = path.join(process.cwd(), "data", "durability-config.json");
+    if (!fs.existsSync(p)) return false;
+    const raw = JSON.parse(fs.readFileSync(p, "utf-8")) as { surviveRedeploys?: unknown };
+    return raw.surviveRedeploys === true;
+  } catch {
+    return false;
+  }
+}
 
 function init(): void {
   if (_ready) return;
@@ -79,6 +93,7 @@ function init(): void {
 
 export function isGcsAvailable(): boolean {
   init();
+  if (!isSurviveRedeploysEnabled()) return false;
   return storage !== null && encryptionKey !== null;
 }
 

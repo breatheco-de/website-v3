@@ -720,6 +720,9 @@ app.use((req, res, next) => {
 
     // All deferred background tasks fire here — server is already ready to handle requests.
     startEventWebhookDueScan();
+    void import("./durability")
+      .then(({ bootDurabilityPlane }) => bootDurabilityPlane())
+      .catch((err) => logger.warn({ err }, "failed to boot durability plane"));
     void import("./ads/lead-outbox")
       .then(({ startLeadOutboxScan }) => startLeadOutboxScan())
       .catch((err) => logger.warn({ err }, "failed to start lead outbox scan"));

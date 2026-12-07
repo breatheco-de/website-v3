@@ -1,6 +1,6 @@
 # Runbook: MCP OAuth persistence (GCS)
 
-Operational guide for durable MCP OAuth state across VPS redeploys. Encrypted blobs live at:
+Operational guide for durable MCP OAuth state across VPS redeploys. Sync runs when **Survive redeploys** is on in Cloud Sync (see [survive-redeploys.md](survive-redeploys.md)). Encrypted blobs live at:
 
 ```text
 gs://<GCS_BUCKET_NAME>/mcp-auth/clients.enc

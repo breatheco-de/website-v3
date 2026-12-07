@@ -638,6 +638,88 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
+  api.get(app, "/api/admin/durability", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireStaffSession(req, res);
+    if (!auth.authorized) return;
+    const {
+      getDurabilityConfig,
+      getDurabilityStatus,
+      isSurviveRedeploysActive,
+    } = await import("../durability");
+    const { isEncryptedGcsAvailable } = await import("../encrypted-blob-store");
+    const site = typeof req.query.site === "string" ? req.query.site : undefined;
+    res.json({
+      config: getDurabilityConfig(),
+      status: getDurabilityStatus(site),
+      gcs_ready: isEncryptedGcsAvailable(),
+      active: isSurviveRedeploysActive(),
+    });
+  });
+
+  api.put(app, "/api/admin/durability", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    const enabled = req.body?.surviveRedeploys === true;
+    try {
+      const { setSurviveRedeploys, getDurabilityStatus } = await import("../durability");
+      const config = setSurviveRedeploys(enabled);
+      res.json({
+        config,
+        status: getDurabilityStatus(),
+      });
+    } catch (error) {
+      const { getDurabilityStatus } = await import("../durability");
+      res.status(400).json({
+        error: error instanceof Error ? error.message : "Could not update Survive redeploys",
+        status: getDurabilityStatus(),
+      });
+    }
+  });
+
+  api.get(app, "/api/admin/durability/proposal-archives", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireStaffSession(req, res);
+    if (!auth.authorized) return;
+    const site = typeof req.query.site === "string" ? req.query.site : "";
+    if (!site) {
+      res.status(400).json({ error: "site query required" });
+      return;
+    }
+    const { listProposalArchiveMonths, getDurabilityStatus, isSurviveRedeploysActive } =
+      await import("../durability");
+    if (!isSurviveRedeploysActive()) {
+      res.status(400).json({
+        error: "Survive redeploys is off",
+        status: getDurabilityStatus(site),
+      });
+      return;
+    }
+    const months = await listProposalArchiveMonths(site);
+    res.json({ site, months });
+  });
+
+  api.post(app, "/api/admin/durability/restore-proposal-history", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireMutatingStaff(req, res);
+    if (!auth.authorized) return;
+    const site = typeof req.body?.site === "string" ? req.body.site : "";
+    const yearMonth = typeof req.body?.year_month === "string" ? req.body.year_month : "";
+    const confirm = req.body?.confirm === true || req.body?.confirm_restore_proposal_history === true;
+    if (!site || !yearMonth) {
+      res.status(400).json({ error: "site and year_month required" });
+      return;
+    }
+    try {
+      const { restoreProposalHistoryMonth, getDurabilityStatus } = await import("../durability");
+      const result = await restoreProposalHistoryMonth(site, yearMonth, { confirm });
+      res.json({ ...result, status: getDurabilityStatus(site) });
+    } catch (error) {
+      const { getDurabilityStatus } = await import("../durability");
+      res.status(400).json({
+        error: error instanceof Error ? error.message : "Restore failed",
+        status: getDurabilityStatus(site),
+      });
+    }
+  });
+
   app.get("/api/admin/sites-yml", async (req, res) => {
     const auth = await requireStaffSession(req, res);
     if (!auth.authorized) return;

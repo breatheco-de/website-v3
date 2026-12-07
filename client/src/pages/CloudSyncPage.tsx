@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -44,6 +45,8 @@ import {
   type SyncInventoryStatus,
 } from "@/hooks/useGcsSyncStatus";
 import SyncArtifactMenu from "@/components/cloud-sync/SyncArtifactMenu";
+import { DURABILITY_LIMITATION_ROWS } from "@shared/durability-limitations";
+import { useToast } from "@/hooks/use-toast";
 
 interface SiteRegistryEntry { 
   domain: string;
@@ -569,6 +572,185 @@ function OldLayoutPendingDeletionWarning({
   );
 }
 
+type DurabilityApiResponse = {
+  config: { surviveRedeploys: boolean; updatedAt: number };
+  status: {
+    survive_redeploys: boolean;
+    active: boolean;
+    hydrated: boolean;
+    backup_behind: boolean;
+    summary: string | null;
+    limitations: Array<{ capability: string; without_cloud: string; with_cloud: string }>;
+  };
+  gcs_ready: boolean;
+  active: boolean;
+};
+
+function SurviveRedeploysCard() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery<DurabilityApiResponse>({
+    queryKey: ["/api/admin/durability"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/durability", { headers: getSessionHeaders() });
+      if (!res.ok) throw new Error("Failed to load durability settings");
+      return res.json();
+    },
+  });
+  const [saving, setSaving] = useState(false);
+  const [limitationsOpen, setLimitationsOpen] = useState(false);
+
+  const enabled = data?.config.surviveRedeploys === true;
+  const gcsReady = data?.gcs_ready === true;
+
+  const onToggle = async (next: boolean) => {
+    if (next && !gcsReady) {
+      setLimitationsOpen(true);
+      toast({
+        title: "Cloud storage required",
+        description:
+          "Survive redeploys needs a GCS bucket and MCP_TOKEN_ENCRYPTION_KEY before it can turn on. See the limitations below.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/durability", {
+        method: "PUT",
+        headers: { ...getSessionHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ surviveRedeploys: next }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLimitationsOpen(true);
+        toast({
+          title: "Could not update Survive redeploys",
+          description: typeof body.error === "string" ? body.error : "Check cloud configuration.",
+          variant: "destructive",
+        });
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["/api/admin/durability"] });
+      toast({
+        title: next ? "Survive redeploys on" : "Survive redeploys off",
+        description: next
+          ? "Open proposals, lead recovery, staff sessions, and MCP OAuth will sync to the cloud."
+          : "Those items only live on this machine until you turn it back on.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Card data-testid="card-survive-redeploys">
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <CardTitle className="text-base">Survive redeploys</CardTitle>
+              <CardDescription>
+                Optional. Off by default for zero setup. When on, open proposals, undelivered lead
+                recovery, staff sessions, and MCP OAuth sync to encrypted cloud storage so a disk wipe
+                or redeploy does not erase them. Public pages and Git content work either way.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              ) : (
+                <>
+                  <span className="text-xs text-muted-foreground">{enabled ? "On" : "Off"}</span>
+                  <Switch
+                    checked={enabled}
+                    disabled={saving}
+                    onCheckedChange={(v) => void onToggle(v)}
+                    data-testid="switch-survive-redeploys"
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {data?.status.backup_behind && (
+            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="text-backup-behind">
+              {data.status.summary ||
+                "Cloud backup is behind. A redeploy before catch-up can lose the latest work on this machine."}
+            </p>
+          )}
+          {!enabled && (
+            <p className="text-sm text-muted-foreground">
+              With this off, a wipe or ephemeral redeploy means staff sign in again, MCP re-OAuths, open
+              proposals and undelivered lead retries on this machine are lost.
+            </p>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setLimitationsOpen(true)}
+            data-testid="button-survive-limitations"
+          >
+            What survives / what does not
+          </Button>
+          <Collapsible>
+            <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <ChevronDown className="h-3.5 w-3.5" />
+              Read more (advanced)
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-2 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
+              <p>
+                Uses encrypted blobs under <span className="font-mono">mcp-auth/</span> (sessions, MCP) and{" "}
+                <span className="font-mono">durability/</span> (proposals hot + monthly archives, leads hot).
+                Needs <span className="font-mono">GCS_BUCKET_NAME</span> and{" "}
+                <span className="font-mono">MCP_TOKEN_ENCRYPTION_KEY</span> (64 hex). Closed proposal history
+                older than 60 days stays in monthly archives until you load a month from Proposals.
+              </p>
+            </CollapsibleContent>
+          </Collapsible>
+        </CardContent>
+      </Card>
+
+      <Dialog open={limitationsOpen} onOpenChange={setLimitationsOpen}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="dialog-survive-limitations">
+          <DialogHeader>
+            <DialogTitle>Survive redeploys — limitations</DialogTitle>
+            <DialogDescription>
+              {!gcsReady && enabled === false
+                ? "Turn this on only after cloud storage and the encryption key are configured."
+                : "Compare what happens with Survive redeploys off vs on."}
+            </DialogDescription>
+          </DialogHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Capability</TableHead>
+                <TableHead>Without cloud</TableHead>
+                <TableHead>With cloud</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {(data?.status.limitations ?? DURABILITY_LIMITATION_ROWS).map((row) => (
+                <TableRow key={row.capability}>
+                  <TableCell className="text-sm">{row.capability}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{row.without_cloud}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{row.with_cloud}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLimitationsOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export default function CloudSyncPage() {
   const queryClient = useQueryClient();
   const { data: status, isLoading, isFetching, refetch, dataUpdatedAt: statusUpdatedAt } = useGcsSyncStatus({
@@ -789,6 +971,8 @@ export default function CloudSyncPage() {
           </CardContent>
         </Card>
       </div>
+
+      <SurviveRedeploysCard />
 
       {status?.migrationRequired && (
         <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
@@ -1119,15 +1303,35 @@ export default function CloudSyncPage() {
                           <li>
                             <span className="font-mono">bc-cache.enc</span> — cached BreatheCode API credentials
                           </li>
+                          <li>
+                            <span className="font-mono">staff-sessions.enc</span> — staff login sessions (Survive
+                            redeploys)
+                          </li>
                         </ul>
                         <p className="text-xs leading-relaxed">
                           Contents are AES-256-GCM encrypted. This list is a diagnostic sample of keys found in
                           the bucket — not the decrypted data. Enablement and offboarding: see{" "}
                           <span className="font-mono">docs/runbooks/mcp-oauth-persistence.md</span> in the app repo.
+                          Sync only runs when Survive redeploys is on.
                         </p>
                       </InlineInfoPopover>
                     </div>
                     <KeySampleList keys={diagnostics.platform.mcpAuthSamples} />
+                  </div>
+                )}
+                {(diagnostics.platform.durabilitySamples?.length ?? 0) > 0 && (
+                  <div>
+                    <div className="flex items-center gap-1 mb-1">
+                      <p className="text-muted-foreground text-xs">Durability samples</p>
+                      <InlineInfoPopover testId="info-durability-samples">
+                        <p className="font-medium text-foreground">Survive redeploys blobs</p>
+                        <p className="text-xs leading-relaxed">
+                          Encrypted proposal and lead-outbox snapshots under{" "}
+                          <span className="font-mono">durability/</span>. Written when Survive redeploys is on.
+                        </p>
+                      </InlineInfoPopover>
+                    </div>
+                    <KeySampleList keys={diagnostics.platform.durabilitySamples ?? []} />
                   </div>
                 )}
               </div>

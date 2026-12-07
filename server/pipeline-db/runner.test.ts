@@ -2270,6 +2270,45 @@ describe("pipeline-db runner", () => {
     rmSite(site);
   });
 
+  it("adds restored_from_archive on legacy content_proposals (v49)", () => {
+    const site = `${TEST_PREFIX}-restored-archive-${Date.now()}`;
+    rmSite(site);
+    fs.mkdirSync(siteDir(site), { recursive: true });
+    const raw = new Database(dbPath(site));
+    raw.exec(`
+      CREATE TABLE pipeline_schema_version (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL
+      );
+      INSERT INTO pipeline_schema_version (id, version) VALUES (1, 48);
+      CREATE TABLE content_proposals (
+        id TEXT PRIMARY KEY,
+        site TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        review_requested_at INTEGER
+      );
+      INSERT INTO content_proposals (id, site, status, updated_at)
+      VALUES ('prop-1', 'site_test', 'finished', 1);
+    `);
+    raw.close();
+
+    ensurePipelineDb(site, { skipBackup: true });
+    expect(getPipelineSchemaVersion(site)).toBe(PIPELINE_SCHEMA_VERSION);
+    const db = new Database(dbPath(site), { readonly: true });
+    expect(
+      db
+        .prepare("SELECT 1 FROM pragma_table_info('content_proposals') WHERE name = 'restored_from_archive'")
+        .get(),
+    ).toBeDefined();
+    const row = db
+      .prepare(`SELECT restored_from_archive FROM content_proposals WHERE id = 'prop-1'`)
+      .get() as { restored_from_archive: number };
+    expect(row.restored_from_archive).toBe(0);
+    db.close();
+    rmSite(site);
+  });
+
   it("fails fast when migration cannot write", () => {
     const site = `${TEST_PREFIX}-readonly-${Date.now()}`;
     rmSite(site);

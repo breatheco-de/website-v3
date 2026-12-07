@@ -31,6 +31,7 @@ export interface GcsPlatformArchitecture {
   sitesYml: GcsKeyProbe;
   userStore: GcsKeyProbe;
   mcpAuthSamples: string[];
+  durabilitySamples?: string[];
 }
 
 export interface GcsArchitectureDiagnostics {

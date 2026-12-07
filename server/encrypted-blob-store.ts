@@ -86,18 +86,58 @@ function decrypt(blob: Buffer): string {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf-8");
 }
 
-/** Encrypt and upload to mcp-auth/<filename>. No-op without GCS+key. */
-export async function encryptedGcsWrite(filename: string, plaintext: string): Promise<void> {
+/** Encrypt and upload to an absolute-in-bucket key. Throws on failure (callers decide retry). No-op without GCS+key. */
+export async function encryptedGcsWriteKey(gcsKey: string, plaintext: string): Promise<void> {
   init();
   if (!storage || !encryptionKey) return;
+  const blob = encrypt(plaintext);
+  await storage.bucket(bucketName).file(gcsKey).save(blob, {
+    contentType: "application/octet-stream",
+    resumable: false,
+    metadata: { cacheControl: "no-store" },
+  });
+}
+
+/** Download and decrypt by absolute-in-bucket key. Null if missing/unavailable. */
+export async function encryptedGcsReadKey(gcsKey: string): Promise<string | null> {
+  init();
+  if (!storage || !encryptionKey) return null;
   try {
-    const blob = encrypt(plaintext);
-    const gcsKey = `${GCS_PREFIX}${filename}`;
-    await storage.bucket(bucketName).file(gcsKey).save(blob, {
-      contentType: "application/octet-stream",
-      resumable: false,
-      metadata: { cacheControl: "no-store" },
-    });
+    const file = storage.bucket(bucketName).file(gcsKey);
+    const [exists] = await file.exists();
+    if (!exists) return null;
+    const [blob] = await file.download();
+    return decrypt(blob);
+  } catch (err) {
+    console.error(
+      `[encrypted-blob-store] GCS read failed for "${gcsKey}":`,
+      (err as Error).message,
+    );
+    return null;
+  }
+}
+
+/** List object names under a prefix (no decrypt). Empty when GCS unavailable. */
+export async function encryptedGcsListPrefix(prefix: string): Promise<string[]> {
+  init();
+  if (!storage || !encryptionKey) return [];
+  try {
+    const [files] = await storage.bucket(bucketName).getFiles({ prefix, maxResults: 500 });
+    return files.map((f) => f.name).filter(Boolean);
+  } catch (err) {
+    console.error(
+      `[encrypted-blob-store] GCS list failed for "${prefix}":`,
+      (err as Error).message,
+    );
+    return [];
+  }
+}
+
+/** Encrypt and upload to mcp-auth/<filename>. No-op without GCS+key. Logs and swallows errors. */
+export async function encryptedGcsWrite(filename: string, plaintext: string): Promise<void> {
+  const gcsKey = `${GCS_PREFIX}${filename}`;
+  try {
+    await encryptedGcsWriteKey(gcsKey, plaintext);
   } catch (err) {
     console.error(
       `[encrypted-blob-store] GCS write failed for "${filename}":`,
@@ -108,22 +148,7 @@ export async function encryptedGcsWrite(filename: string, plaintext: string): Pr
 
 /** Download and decrypt mcp-auth/<filename>. Null if missing/unavailable. */
 export async function encryptedGcsRead(filename: string): Promise<string | null> {
-  init();
-  if (!storage || !encryptionKey) return null;
-  try {
-    const gcsKey = `${GCS_PREFIX}${filename}`;
-    const file = storage.bucket(bucketName).file(gcsKey);
-    const [exists] = await file.exists();
-    if (!exists) return null;
-    const [blob] = await file.download();
-    return decrypt(blob);
-  } catch (err) {
-    console.error(
-      `[encrypted-blob-store] GCS read failed for "${filename}":`,
-      (err as Error).message,
-    );
-    return null;
-  }
+  return encryptedGcsReadKey(`${GCS_PREFIX}${filename}`);
 }
 
 const GCS_DEBOUNCE_MS = 2_000;

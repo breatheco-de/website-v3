@@ -400,6 +400,11 @@ export function createLeadOutboxEntry(
       now,
       now,
     );
+  if (info.changes === 1) {
+    void import("../durability")
+      .then((d) => d.onLeadsMutated(site))
+      .catch(() => {});
+  }
   return info.changes === 1;
 }
 
@@ -537,6 +542,9 @@ export function applyAttemptResult(
       "[lead-outbox] lead delivery attempt failed",
     );
   }
+  void import("../durability")
+    .then((d) => d.onLeadsMutated(site))
+    .catch(() => {});
   return { status: applied.status, outcome };
 }
 

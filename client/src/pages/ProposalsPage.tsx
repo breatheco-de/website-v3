@@ -847,6 +847,13 @@ export function ProposalListPanel() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pullProductionOpen, setPullProductionOpen] = useState(false);
   const [pullingProduction, setPullingProduction] = useState(false);
+  const [restoreHistoryOpen, setRestoreHistoryOpen] = useState(false);
+  const [restoreMonths, setRestoreMonths] = useState<string[]>([]);
+  const [restoreMonth, setRestoreMonth] = useState("");
+  const [restoringHistory, setRestoringHistory] = useState(false);
+  const { data: siteInfo } = useQuery<{ contentFolder?: string }>({
+    queryKey: ["/api/site/info"],
+  });
   const perspective = useMemo(() => parseProposalListPerspective(searchString), [searchString]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -1030,6 +1037,80 @@ export function ProposalListPanel() {
       });
     } finally {
       setBulkDeleting(false);
+    }
+  };
+
+  const openRestoreHistory = async () => {
+    const site = siteInfo?.contentFolder;
+    if (!site) {
+      toast({
+        title: "Site unknown",
+        description: "Could not resolve this site folder for cloud history.",
+        variant: "destructive",
+      });
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/admin/durability/proposal-archives?site=${encodeURIComponent(site)}`,
+        { headers: getSessionHeaders() },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          title: "Could not list archives",
+          description:
+            typeof body.error === "string"
+              ? body.error
+              : "Turn on Survive redeploys in Cloud Sync first.",
+          variant: "destructive",
+        });
+        return;
+      }
+      const months = Array.isArray(body.months) ? (body.months as string[]) : [];
+      setRestoreMonths(months);
+      setRestoreMonth(months[months.length - 1] ?? "");
+      setRestoreHistoryOpen(true);
+    } catch (err) {
+      toast({
+        title: "Could not list archives",
+        description: err instanceof Error ? err.message : "Request failed",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const confirmRestoreHistory = async () => {
+    const site = siteInfo?.contentFolder;
+    if (!site || !restoreMonth) return;
+    setRestoringHistory(true);
+    try {
+      const res = await fetch("/api/admin/durability/restore-proposal-history", {
+        method: "POST",
+        headers: { ...getSessionHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site,
+          year_month: restoreMonth,
+          confirm_restore_proposal_history: true,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          title: "Restore failed",
+          description: typeof body.error === "string" ? body.error : "Could not load that month",
+          variant: "destructive",
+        });
+        return;
+      }
+      setRestoreHistoryOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["/api/admin/proposals"] });
+      toast({
+        title: "Older history loaded",
+        description: `Imported ${body.imported ?? 0} closed proposal(s) for ${restoreMonth} (skipped ${body.skipped ?? 0}). Browse-only — live pages unchanged.`,
+      });
+    } finally {
+      setRestoringHistory(false);
     }
   };
 
@@ -1267,6 +1348,14 @@ export function ProposalListPanel() {
             {pullingProduction ? "Downloading…" : "Download from production"}
           </Button>
         ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void openRestoreHistory()}
+          data-testid="button-restore-proposal-history"
+        >
+          Load older history
+        </Button>
       </div>
       )}
       <ProposalBulkDeleteDialog
@@ -1312,6 +1401,43 @@ export function ProposalListPanel() {
             >
               <IconCloudDownload className="h-4 w-4 mr-2" />
               Download from production
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={restoreHistoryOpen} onOpenChange={setRestoreHistoryOpen}>
+        <AlertDialogContent data-testid="dialog-restore-proposal-history">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Load older closed proposals?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Pick a month from cloud archives (Survive redeploys). Rows are browse-only history —
+              they do not change live pages. Existing local proposals are skipped.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {restoreMonths.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No monthly archives found in the cloud yet.</p>
+          ) : (
+            <select
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              value={restoreMonth}
+              onChange={(e) => setRestoreMonth(e.target.value)}
+              data-testid="select-restore-proposal-month"
+            >
+              {restoreMonths.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={restoringHistory || !restoreMonth}
+              onClick={() => void confirmRestoreHistory()}
+              data-testid="button-confirm-restore-proposal-history"
+            >
+              {restoringHistory ? "Loading…" : "Load month"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

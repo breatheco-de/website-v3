@@ -6972,6 +6972,19 @@ export function createProposalService(deps: ProposalServiceDeps) {
       };
     }
 
+    {
+      const { isProposalRestoredFromArchive } = await import("../durability/proposal-import");
+      if (isProposalRestoredFromArchive(site, id)) {
+        return {
+          ok: false,
+          code: "restored_from_archive",
+          error:
+            "This proposal was loaded from older cloud history and is browse-only. It does not change live pages.",
+          proposal,
+        };
+      }
+    }
+
     if (action === "revert") return revertProposal(proposal, caller);
 
     const report = caller.report?.trim() ?? "";
@@ -10129,10 +10142,20 @@ export function createProposalService(deps: ProposalServiceDeps) {
     return { results };
   }
 
+  function notifyDurability(): void {
+    void import("../durability")
+      .then((d) => d.onProposalsMutated(site))
+      .catch(() => {});
+  }
+
   return {
     get,
     deletion,
-    deleteProposals,
+    deleteProposals: async (...args: Parameters<typeof deleteProposals>) => {
+      const r = await deleteProposals(...args);
+      notifyDurability();
+      return r;
+    },
     referencedProposals,
     ideaRetireState,
     migrateLegacy,
@@ -10146,8 +10169,16 @@ export function createProposalService(deps: ProposalServiceDeps) {
     listRecentProposers,
     listRecentReviewers,
     exportAll,
-    create,
-    update,
+    create: async (...args: Parameters<typeof create>) => {
+      const r = await create(...args);
+      notifyDurability();
+      return r;
+    },
+    update: async (...args: Parameters<typeof update>) => {
+      const r = await update(...args);
+      notifyDurability();
+      return r;
+    },
     resolveBlockersBySystem,
     classifyLive,
     contentTypeStrategiesFor,
