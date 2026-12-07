@@ -1580,12 +1580,22 @@ function PortalInto({ target, children }: { target: HTMLElement | null; children
   return target ? createPortal(children, target) : <>{children}</>;
 }
 
+type ProposalIdAmbiguousMatch = {
+  id: string;
+  title: string;
+  status: string;
+  kind: string;
+};
+
 type ProposalDetailPayload = {
   proposal: Proposal;
   review_context?: ReviewContextPayload | null;
   content_type_strategies?: IdeaContentTypeStrategyPayload[];
   deleted_refs?: string[];
   referenced_proposals?: Record<string, ImplementsIdeaSummary>;
+  /** Present when the URL used a unique short prefix instead of the full UUID. */
+  canonical_id?: string;
+  resolved_from?: string;
   idea_retire?: {
     retired: boolean;
     can_retire: boolean;
@@ -1698,7 +1708,9 @@ export function ProposalDetailPanel({
     refetchInterval: isDrawer ? 60_000 : false,
     refetchOnWindowFocus: isDrawer ? "always" : undefined,
     queryFn: async () => {
-      const res = await apiFetch(`/api/admin/proposals/${id}`, { headers: headers() });
+      const res = await apiFetch(`/api/admin/proposals/${encodeURIComponent(id)}`, {
+        headers: headers(),
+      });
       if (res.status === 410) {
         const body = (await res.json().catch(() => ({}))) as {
           deleted_by?: string;
@@ -1707,6 +1719,17 @@ export function ProposalDetailPanel({
         throw Object.assign(new Error("Proposal was deleted"), {
           deleted: { by: body.deleted_by ?? "staff", at: body.deleted_at ?? null },
         });
+      }
+      if (res.status === 409) {
+        const body = (await res.json().catch(() => ({}))) as {
+          code?: string;
+          matches?: ProposalIdAmbiguousMatch[];
+        };
+        if (body.code === "ambiguous_proposal_id" && Array.isArray(body.matches)) {
+          throw Object.assign(new Error("Multiple proposals match this short id"), {
+            ambiguous: body.matches,
+          });
+        }
       }
       if (!res.ok) throw new Error("Not found");
       return res.json() as Promise<ProposalDetailPayload>;
@@ -1723,6 +1746,22 @@ export function ProposalDetailPanel({
     }
   }, [isDrawer, liveData, snapshot]);
   const data = isDrawer ? (snapshot ?? liveData) : liveData;
+  /** Writes always use the full UUID, never a short URL prefix. */
+  const canonicalId = data?.proposal.id ?? id;
+  useEffect(() => {
+    if (!liveData?.proposal?.id || liveData.proposal.id === id) return;
+    const qs = searchString.startsWith("?")
+      ? searchString.slice(1)
+      : searchString;
+    const target = qs
+      ? `${AGENTS_PROPOSALS_BASE}/${liveData.proposal.id}?${qs}`
+      : `${AGENTS_PROPOSALS_BASE}/${liveData.proposal.id}`;
+    if (isDrawer && onProposalChange) {
+      onProposalChange(liveData.proposal.id);
+      return;
+    }
+    if (!isDrawer) setDetailLocation(target, { replace: true });
+  }, [liveData, id, isDrawer, onProposalChange, searchString, setDetailLocation]);
   const drawerStale = Boolean(
     isDrawer &&
       snapshot &&
@@ -1736,14 +1775,17 @@ export function ProposalDetailPanel({
   };
   const deletedInfo = (detailError as { deleted?: { by: string; at: string | null } } | null)
     ?.deleted;
+  const ambiguousMatches = (
+    detailError as { ambiguous?: ProposalIdAmbiguousMatch[] } | null
+  )?.ambiguous;
   const deletedRefs = new Set(data?.deleted_refs ?? []);
   const referencedProposals = data?.referenced_proposals ?? {};
   const [entriesExpandedFor, setEntriesExpandedFor] = useState<string | null>(null);
-  const showAllEntries = entriesExpandedFor === id;
+  const showAllEntries = entriesExpandedFor === canonicalId;
 
   const mut = useMutation({
     mutationFn: async (payload: { action: string; body?: Record<string, unknown> }) => {
-      const res = await apiFetch(`/api/admin/proposals/${id}/${payload.action}`, {
+      const res = await apiFetch(`/api/admin/proposals/${canonicalId}/${payload.action}`, {
         method: "POST",
         headers: headers(),
         body: JSON.stringify(payload.body ?? {}),
@@ -2224,6 +2266,56 @@ export function ProposalDetailPanel({
               Deleted by {deletedInfo.by}
               {deletedInfo.at ? ` on ${new Date(deletedInfo.at).toLocaleString()}` : ""}. It can&apos;t
               be opened anymore.
+            </p>
+          </div>
+        </div>
+      ) : null}
+      {ambiguousMatches?.length ? (
+        <div
+          className="space-y-4 rounded-card border border-card-border px-5 py-6"
+          data-testid="proposal-ambiguous-id-state"
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Several proposals match “{id}”</p>
+            <p className="text-xs text-muted-foreground">
+              Short links only open when the prefix is unique. Pick the proposal you meant.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {ambiguousMatches.map((m) => {
+              const qs = searchString.startsWith("?")
+                ? searchString.slice(1)
+                : searchString;
+              const href = qs
+                ? `${AGENTS_PROPOSALS_BASE}/${m.id}?${qs}`
+                : `${AGENTS_PROPOSALS_BASE}/${m.id}`;
+              return (
+                <li key={m.id}>
+                  <Link
+                    href={href}
+                    className="block rounded-md border border-card-border px-3 py-2 text-sm hover:bg-muted/50"
+                    data-testid={`link-ambiguous-proposal-${m.id}`}
+                  >
+                    <span className="font-medium text-foreground">{m.title || m.id.slice(0, 8)}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {m.kind} · {m.status} · {m.id}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {!isLoading && !data && !deletedInfo && !ambiguousMatches?.length && detailError ? (
+        <div
+          className="flex flex-col items-center gap-3 rounded-card border border-dashed border-card-border px-6 py-12 text-center"
+          data-testid="proposal-not-found-state"
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Proposal not found</p>
+            <p className="text-xs text-muted-foreground">
+              No proposal matches this id. Check the link or go back to the list.
             </p>
           </div>
         </div>

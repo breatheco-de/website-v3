@@ -721,6 +721,50 @@ describe("content proposals", () => {
     expect(svc.list({ query: "q_alpha", limit: 10 }).total).toBe(0);
   });
 
+  it("resolve opens unique short prefixes and refuses ambiguous or write-style exact-only get", async () => {
+    const svc = makeService();
+    const summary =
+      "Replace the live CTA title with a clearer next step for this Spanish blog post. ".repeat(2);
+    const created = await svc.create(
+      { title: "Prefix open", summary, entries: [sampleEntry({ slug: "q-prefix" })] },
+      { username: "Alice" },
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const fullId = created.proposal.id;
+    const prefix = fullId.slice(0, 8);
+
+    const byPrefix = svc.resolve(prefix.toUpperCase());
+    expect(byPrefix.status).toBe("found");
+    if (byPrefix.status !== "found") return;
+    expect(byPrefix.via).toBe("prefix");
+    expect(byPrefix.id).toBe(fullId);
+    expect(byPrefix.proposal.id).toBe(fullId);
+
+    expect(svc.resolve(fullId).status).toBe("found");
+    expect(svc.get(prefix)).toBeNull();
+
+    const twinId = `${prefix}-0000-4000-8000-000000000099`;
+    const db = getSiteSqlite(SITE);
+    db.prepare(
+      `INSERT INTO content_proposals (
+         id, site, kind, category, status, title, summary, search_text, fingerprint,
+         related_issue_ids_json, related_entries_json, tags_json, all_or_nothing,
+         promote_on_apply, proposer_username, created_at, updated_at
+       ) SELECT ?, site, kind, category, status, 'Twin', summary, search_text, fingerprint || '-twin',
+         related_issue_ids_json, related_entries_json, tags_json, all_or_nothing,
+         promote_on_apply, proposer_username, created_at, updated_at
+       FROM content_proposals WHERE id = ?`,
+    ).run(twinId, fullId);
+
+    const amb = svc.resolve(prefix);
+    expect(amb.status).toBe("ambiguous");
+    if (amb.status !== "ambiguous") return;
+    expect(amb.matches.map((m) => m.id).sort()).toEqual([fullId, twinId].sort());
+    expect(svc.resolve(fullId).status).toBe("found");
+    expect(svc.get(prefix)).toBeNull();
+  });
+
   it("proposalQueryTerms splits, dedupes, and caps terms", () => {
     expect(proposalQueryTerms(undefined)).toEqual([]);
     expect(proposalQueryTerms("   ")).toEqual([]);

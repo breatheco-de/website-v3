@@ -17,6 +17,15 @@ import { isSeoMonitoringEnabled } from "../seo-monitoring";
 import { agentOptOutAllowed, findOriginIdeaForEntry, isSeoClusterOptOutOp } from "./idea-origin";
 import { fingerprintEdits, fingerprintNotes, fingerprintIdeas, stableJson } from "./fingerprint";
 import {
+  canPrefixResolveProposalId,
+  escapeProposalIdLike,
+  normalizeProposalIdQuery,
+  type ProposalIdPrefixMatch,
+  type ProposalIdResolveAmbiguous,
+  type ProposalIdResolveFound,
+  type ProposalIdResolveNotFound,
+} from "./resolve-id";
+import {
   resolveProposalEntryActivity,
   type ResolveRecentActivityResult,
 } from "./entry-activity";
@@ -5581,6 +5590,52 @@ export function createProposalService(deps: ProposalServiceDeps) {
       : null;
   }
 
+  /**
+   * Read-path id lookup: exact UUID first, then unique short prefix (staff share links).
+   * Mutate paths must keep using `get` / exact ids only.
+   */
+  function resolve(
+    raw: string,
+  ):
+    | (ProposalIdResolveFound & { proposal: ProposalRecord })
+    | ProposalIdResolveAmbiguous
+    | ProposalIdResolveNotFound {
+    const id = normalizeProposalIdQuery(raw);
+    if (!id) return { status: "not_found" };
+
+    const exact = get(id);
+    if (exact) return { status: "found", id: exact.id, via: "exact", proposal: exact };
+
+    if (!canPrefixResolveProposalId(id)) return { status: "not_found" };
+
+    const db = dbFor(site);
+    const rows = db
+      .prepare(
+        `SELECT id, title, status, kind FROM content_proposals
+         WHERE site = ? AND LOWER(id) LIKE ? ESCAPE '\\'
+         ORDER BY created_at DESC
+         LIMIT 25`,
+      )
+      .all(site, `${escapeProposalIdLike(id)}%`) as ProposalIdPrefixMatch[];
+
+    if (rows.length === 0) return { status: "not_found" };
+    if (rows.length === 1) {
+      const proposal = get(rows[0]!.id);
+      if (!proposal) return { status: "not_found" };
+      return { status: "found", id: proposal.id, via: "prefix", proposal };
+    }
+    return {
+      status: "ambiguous",
+      prefix: id,
+      matches: rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        status: r.status,
+        kind: r.kind,
+      })),
+    };
+  }
+
   /** Unenriched load for internal mutate paths (avoid nested activity reads mid-apply). */
   function getRaw(id: string): ProposalRecord | null {
     return hydrate(loadProposal(dbFor(site), id));
@@ -10150,6 +10205,7 @@ export function createProposalService(deps: ProposalServiceDeps) {
 
   return {
     get,
+    resolve,
     deletion,
     deleteProposals: async (...args: Parameters<typeof deleteProposals>) => {
       const r = await deleteProposals(...args);

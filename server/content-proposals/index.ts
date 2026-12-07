@@ -47,6 +47,14 @@ export {
   type AcceptedEntry,
 } from "./service";
 export {
+  PROPOSAL_ID_PREFIX_MIN,
+  canPrefixResolveProposalId,
+  isFullProposalUuid,
+  normalizeProposalIdQuery,
+  type ProposalIdPrefixMatch,
+  type ProposalIdResolveResult,
+} from "./resolve-id";
+export {
   KPI_RETENTION_DAYS,
   KPI_CARD_STATUSES,
   KPI_CARD_KINDS,

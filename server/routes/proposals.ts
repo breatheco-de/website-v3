@@ -400,8 +400,16 @@ export function registerProposalRoutes(app: Express): void {
     if (!auth) return;
     const svc = siteService(req, res);
     if (!svc) return;
-    const proposal = svc.get(req.params.id);
-    if (!proposal) {
+    const resolved = svc.resolve(req.params.id);
+    if (resolved.status === "ambiguous") {
+      res.status(409).json({
+        error: "Multiple proposals match this short id",
+        code: "ambiguous_proposal_id",
+        matches: resolved.matches,
+      });
+      return;
+    }
+    if (resolved.status === "not_found") {
       const deleted = svc.deletion(req.params.id);
       if (deleted) {
         res.status(410).json(proposalDeletedError(deleted));
@@ -410,8 +418,9 @@ export function registerProposalRoutes(app: Express): void {
       res.status(404).json({ error: "Proposal not found" });
       return;
     }
+    const proposal = resolved.proposal;
     const review_context = await svc.classifyLive(proposal, { persistIfMissingSnapshot: true });
-    const fresh = svc.get(req.params.id) ?? proposal;
+    const fresh = svc.get(proposal.id) ?? proposal;
     const content_type_strategies = svc.contentTypeStrategiesFor(fresh);
     const refs = svc.referencedProposals(fresh);
     const idea_retire = svc.ideaRetireState(fresh);
@@ -419,6 +428,7 @@ export function registerProposalRoutes(app: Express): void {
     res.json({
       proposal: { ...fresh, attention: summary.attention },
       review_context,
+      ...(resolved.via === "prefix" ? { resolved_from: req.params.id, canonical_id: fresh.id } : {}),
       ...(content_type_strategies ? { content_type_strategies } : {}),
       ...(idea_retire ? { idea_retire } : {}),
       deleted_refs: refs.missing,
