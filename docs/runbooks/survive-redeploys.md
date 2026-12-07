@@ -1,6 +1,8 @@
 # Runbook: Survive redeploys (optional durability)
 
-Optional cloud sync so **open proposals**, **undelivered lead recovery**, **staff sessions**, and **MCP OAuth** survive a disk wipe or ephemeral redeploy. **Off by default** (zero setup).
+Optional cloud sync so **open proposals**, **undelivered lead recovery**, **staff sessions**, and **MCP OAuth** survive a **new server, wiped disk, or ephemeral host**. **Off by default** (zero setup).
+
+A **normal code deploy** that keeps this server’s data disk is fine with Survive off — those items stay on the machine. Turning Survive on matters when local disk does **not** come back.
 
 ## Enable
 
@@ -8,7 +10,7 @@ Optional cloud sync so **open proposals**, **undelivered lead recovery**, **staf
 2. Cloud Sync → **Survive redeploys** → On.
 3. Test connection; confirm `mcp-auth/` and (after use) `durability/` samples.
 
-Without the switch, the CMS still works locally; wipe/redeploy means re-login, re-OAuth, and loss of open proposals / lead retry copies on that machine. The limitations table on Cloud Sync (and gated errors) spells this out.
+Without the switch, the CMS still works locally. After a wipe, ephemeral host, or new machine: re-login, re-OAuth, and open proposals / lead retry copies on that box are lost. The limitations table on Cloud Sync (and gated errors) spells this out.
 
 ## Blobs
 
@@ -24,7 +26,7 @@ Lead payloads also use `LEAD_OUTBOX_ENCRYPTION_KEY` inside the blob.
 
 ## Upload retry
 
-After a local write, cloud upload retries: 2s → 10s → 30s → 2m → 10m (~15 minutes), then quiet periodic + on next write. “Backup behind” means a redeploy before catch-up can lose that work.
+After a local write, cloud upload retries: 2s → 10s → 30s → 2m → 10m (~15 minutes), then quiet periodic + on next write. “Backup behind” means a **new server or empty disk** before catch-up can lose that work — not every code deploy.
 
 ## Older proposal history
 

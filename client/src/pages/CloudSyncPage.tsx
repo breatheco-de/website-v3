@@ -1,6 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, ChevronDown, Cloud, Copy, Info, Loader2, RefreshCw, Stethoscope, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Cloud,
+  Copy,
+  Info,
+  Loader2,
+  RefreshCw,
+  Stethoscope,
+  XCircle,
+} from "lucide-react";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,8 +42,6 @@ import { getSessionHeaders } from "@/lib/sessionHeaders";
 import { useSystemAlerts } from "@/hooks/useSystemAlerts";
 import { useFormatSitePath } from "@/hooks/useFormatSitePath";
 import {
-  gcsStatusDescription,
-  gcsStatusLabel,
   inventoryStatusLabel,
   inventoryCategoryDescription,
   useGcsSyncInventory,
@@ -40,19 +49,44 @@ import {
   type GcsConnectionCheck,
   type GcsConnectionTestResponse,
   type GcsKeyProbe,
-  type GcsSyncStatusDetail,
-  type GcsSyncStatusValue,
+  type SyncInventoryRow,
   type SyncInventoryStatus,
 } from "@/hooks/useGcsSyncStatus";
 import SyncArtifactMenu from "@/components/cloud-sync/SyncArtifactMenu";
-import { DURABILITY_LIMITATION_ROWS } from "@shared/durability-limitations";
+import PlaneCard from "@/components/cloud-sync/PlaneCard";
+import {
+  computeAllPlanes,
+  mediaInventoryRows,
+  platformInventoryRows,
+  sidecarInventoryRows,
+  type DurabilityPlaneInput,
+  type PlaneId,
+} from "@/lib/cloudSyncPlanes";
+import {
+  DURABILITY_LIMITATION_ROWS,
+  SURVIVE_REDEPLOY_OFF_SUMMARY,
+} from "@shared/durability-limitations";
 import { useToast } from "@/hooks/use-toast";
 
-interface SiteRegistryEntry { 
+interface SiteRegistryEntry {
   domain: string;
   contentFolder: string;
   githubRepoUrl?: string;
 }
+
+type DurabilityApiResponse = {
+  config: { surviveRedeploys: boolean; updatedAt: number };
+  status: {
+    survive_redeploys: boolean;
+    active: boolean;
+    hydrated: boolean;
+    backup_behind: boolean;
+    summary: string | null;
+    limitations: Array<{ capability: string; without_cloud: string; with_cloud: string }>;
+  };
+  gcs_ready: boolean;
+  active: boolean;
+};
 
 function formatInventoryLocalPath(
   localPath: string | null,
@@ -136,34 +170,6 @@ function CopyableMonoText({
   );
 }
 
-function MetricCardHelp({ testId, children }: { testId: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground",
-            "transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
-          )}
-          aria-expanded={open}
-          data-testid={`${testId}-toggle`}
-        >
-          <span>What is this?</span>
-          <ChevronDown className={cn("h-3 w-3 shrink-0 transition-transform duration-200", open && "rotate-180")} />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="text-xs text-muted-foreground leading-relaxed pt-1.5" data-testid={testId}>
-          {children}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
 function InlineInfoPopover({
   testId,
   children,
@@ -192,23 +198,6 @@ function InlineInfoPopover({
       </PopoverContent>
     </Popover>
   );
-}
-
-function statusBadgeVariant(status: GcsSyncStatusValue): "default" | "secondary" | "destructive" | "outline" {
-  switch (status) {
-    case "active":
-      return "default";
-    case "local_dev":
-      return "outline";
-    case "syncing":
-      return "secondary";
-    case "migration_required":
-      return "outline";
-    case "error":
-      return "destructive";
-    default:
-      return "outline";
-  }
 }
 
 function inventoryBadgeVariant(status: SyncInventoryStatus): "default" | "secondary" | "destructive" | "outline" {
@@ -256,77 +245,6 @@ function ClickableStatusBadge({
         <div className="text-muted-foreground text-xs leading-relaxed space-y-2">{children}</div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function CloudStatusBadge({ status }: { status: GcsSyncStatusDetail }) {
-  const value = status.status;
-  const badge = (
-    <Badge variant={statusBadgeVariant(value)}>
-      {gcsStatusLabel(value)}
-    </Badge>
-  );
-
-  return (
-    <ClickableStatusBadge badge={badge} testId="badge-cloud-status" title={gcsStatusLabel(value)}>
-      <p>{gcsStatusDescription(value)}</p>
-
-      {value === "error" && status.diagnostics?.checkError && (
-        <p className="text-destructive font-mono text-[11px] break-all">{status.diagnostics.checkError}</p>
-      )}
-
-      {value === "migration_required" && status.diagnostics && (
-        <>
-          <p>
-            Old layout: {status.diagnostics.hasOldLayout ? "detected" : "not detected"}. New layout:{" "}
-            {status.diagnostics.hasNewLayout ? "detected" : "not detected"}.
-          </p>
-          <p>
-            Run{" "}
-            <span className="font-mono">
-              npx tsx scripts/admin/migrate-gcs-multisite.ts --to-bucket=&lt;bucket&gt; --execute
-            </span>
-          </p>
-        </>
-      )}
-
-      {value === "syncing" && (
-        <p>
-          Pending uploads: {status.pendingUploads}.
-          {status.imageQueuePending > 0 && ` Image queue: ${status.imageQueuePending} pending.`}
-          {status.imageQueueBusy && " Processing images now."}
-        </p>
-      )}
-
-      {value === "local_dev" && (
-        <>
-          <p>
-            Running in a non-production environment. GCS may be configured, but bucket sync is not
-            enforced in development.
-          </p>
-          {status.bucketName && (
-            <p>
-              Bucket configured: <span className="font-mono">{status.bucketName}</span>
-            </p>
-          )}
-        </>
-      )}
-
-      {value === "unavailable" && (
-        <p>
-          Set <span className="font-mono">GCS_BUCKET_NAME</span> or{" "}
-          <span className="font-mono">bucket_name</span> in sites.yml, plus GCS credentials (
-          <span className="font-mono">GCS_KEY_FILENAME</span> or{" "}
-          <span className="font-mono">GCS_CREDENTIALS_JSON</span>).
-        </p>
-      )}
-
-      {value === "active" && status.bucketName && (
-        <p>
-          Bucket: <span className="font-mono">{status.bucketName}</span>
-        </p>
-      )}
-    </ClickableStatusBadge>
   );
 }
 
@@ -414,10 +332,6 @@ function ProbeStatusBadge({ probe, testId }: { probe: GcsKeyProbe; testId?: stri
         <p>
           Expected: <span className="font-mono break-all">{probe.expectedKey}</span>
         </p>
-        <p>
-          Run multisite migration to copy to the new layout, then{" "}
-          <span className="font-mono">--delete-source</span> to remove legacy copies.
-        </p>
       </ClickableStatusBadge>
     );
   }
@@ -429,16 +343,6 @@ function ProbeStatusBadge({ probe, testId }: { probe: GcsKeyProbe; testId?: stri
       </p>
       <p>
         Expected: <span className="font-mono break-all">{probe.expectedKey}</span>
-      </p>
-      {probe.legacyKeys.length > 0 && (
-        <p>
-          Also checked:{" "}
-          <span className="font-mono break-all">{probe.legacyKeys.join(", ")}</span>
-        </p>
-      )}
-      <p>
-        The file may exist only on this machine, may never have been uploaded to GCS, or may have
-        been removed during migration cleanup.
       </p>
     </ClickableStatusBadge>
   );
@@ -498,7 +402,7 @@ function InventoryStatusBadge({
         <ClickableStatusBadge badge={badge} testId={testId ?? "badge-inventory-blocked"} title="Blocked">
           <p>
             GCS writes are blocked because the bucket still uses the old flat layout and migration
-            has not completed. Local copies may exist but will not upload until migration finishes.
+            has not completed.
           </p>
         </ClickableStatusBadge>
       );
@@ -572,31 +476,124 @@ function OldLayoutPendingDeletionWarning({
   );
 }
 
-type DurabilityApiResponse = {
-  config: { surviveRedeploys: boolean; updatedAt: number };
-  status: {
-    survive_redeploys: boolean;
-    active: boolean;
-    hydrated: boolean;
-    backup_behind: boolean;
-    summary: string | null;
-    limitations: Array<{ capability: string; without_cloud: string; with_cloud: string }>;
-  };
-  gcs_ready: boolean;
-  active: boolean;
-};
+function InventoryRowsTable({
+  rows,
+  isProduction,
+  formatSitePath,
+  loading,
+}: {
+  rows: SyncInventoryRow[];
+  isProduction?: boolean;
+  formatSitePath: (filePath: string) => string;
+  loading?: boolean;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Category</TableHead>
+          <TableHead>Local vs Cloud Paths</TableHead>
+          <TableHead>Status</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {loading ? (
+          <TableRow>
+            <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
+              <Loader2 className="h-5 w-5 animate-spin inline-block" />
+            </TableCell>
+          </TableRow>
+        ) : rows.length ? (
+          rows.map((row) => {
+            const categoryHelp = inventoryCategoryDescription(row.label);
+            return (
+              <TableRow key={row.id} data-testid={`inventory-row-${row.id}`}>
+                <TableCell className="align-top">
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm font-medium">{row.label}</span>
+                    {categoryHelp && (
+                      <InlineInfoPopover testId={`info-inventory-${row.id}`}>
+                        <p className="text-xs leading-relaxed">{categoryHelp}</p>
+                      </InlineInfoPopover>
+                    )}
+                  </div>
+                  {row.siteFolder && (
+                    <p className="text-xs text-muted-foreground font-mono mt-0.5">{row.siteFolder}</p>
+                  )}
+                </TableCell>
+                <TableCell className="align-top">
+                  <div className="space-y-1 text-xs font-mono text-muted-foreground">
+                    <p className="truncate" title={row.gcsKey}>
+                      <span className="text-muted-foreground/70">GCS </span>
+                      {row.gcsKey}
+                    </p>
+                    <p
+                      className="truncate"
+                      title={formatInventoryLocalPath(row.localPath, row.siteFolder, formatSitePath)}
+                    >
+                      <span className="text-muted-foreground/70">Local </span>
+                      {formatInventoryLocalPath(row.localPath, row.siteFolder, formatSitePath)}
+                    </p>
+                  </div>
+                </TableCell>
+                <TableCell className="align-top">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <InventoryStatusBadge
+                        status={row.status}
+                        isProduction={isProduction}
+                        testId={`badge-inventory-${row.id}`}
+                      />
+                      {row.artifactKind && (
+                        <SyncArtifactMenu
+                          kind={row.artifactKind}
+                          siteFolder={row.siteFolder}
+                          label={row.label}
+                        />
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground whitespace-nowrap">
+                      {row.status === "pending" ? (
+                        "—"
+                      ) : (
+                        <>
+                          {formatDate(row.lastSyncedAt)}
+                          {row.lastSyncedSource && (
+                            <span className="ml-1 opacity-70">({row.lastSyncedSource})</span>
+                          )}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </TableCell>
+              </TableRow>
+            );
+          })
+        ) : (
+          <TableRow>
+            <TableCell colSpan={3} className="text-center text-muted-foreground py-6 text-sm">
+              No items for this filter
+            </TableCell>
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
 
-function SurviveRedeploysCard() {
+function SurvivePlaneDrill({
+  data,
+  isLoading,
+  mcpAuthSamples,
+  durabilitySamples,
+}: {
+  data: DurabilityApiResponse | undefined;
+  isLoading: boolean;
+  mcpAuthSamples: string[];
+  durabilitySamples: string[];
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery<DurabilityApiResponse>({
-    queryKey: ["/api/admin/durability"],
-    queryFn: async () => {
-      const res = await fetch("/api/admin/durability", { headers: getSessionHeaders() });
-      if (!res.ok) throw new Error("Failed to load durability settings");
-      return res.json();
-    },
-  });
   const [saving, setSaving] = useState(false);
   const [limitationsOpen, setLimitationsOpen] = useState(false);
 
@@ -644,73 +641,75 @@ function SurviveRedeploysCard() {
   };
 
   return (
-    <>
-      <Card data-testid="card-survive-redeploys">
-        <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <div className="min-w-0 space-y-1.5">
-              <CardTitle className="text-base">Survive redeploys</CardTitle>
-              <CardDescription>
-                Optional. Off by default for zero setup. When on, open proposals, undelivered lead
-                recovery, staff sessions, and MCP OAuth sync to encrypted cloud storage so a disk wipe
-                or redeploy does not erase them. Public pages and Git content work either way.
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {isLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-              ) : (
-                <>
-                  <span className="text-xs text-muted-foreground">{enabled ? "On" : "Off"}</span>
-                  <Switch
-                    checked={enabled}
-                    disabled={saving}
-                    onCheckedChange={(v) => void onToggle(v)}
-                    data-testid="switch-survive-redeploys"
-                  />
-                </>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {data?.status.backup_behind && (
-            <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="text-backup-behind">
-              {data.status.summary ||
-                "Cloud backup is behind. A redeploy before catch-up can lose the latest work on this machine."}
-            </p>
+    <div className="space-y-3" data-testid="survive-plane-drill">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground max-w-xl">
+          {enabled
+            ? "Open proposals, undelivered lead recovery, staff sessions, and MCP OAuth sync to encrypted cloud storage."
+            : SURVIVE_REDEPLOY_OFF_SUMMARY}
+        </p>
+        <div className="flex items-center gap-2 shrink-0">
+          {isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          ) : (
+            <>
+              <span className="text-xs text-muted-foreground">{enabled ? "On" : "Off"}</span>
+              <Switch
+                checked={enabled}
+                disabled={saving}
+                onCheckedChange={(v) => void onToggle(v)}
+                data-testid="switch-survive-redeploys"
+              />
+            </>
           )}
-          {!enabled && (
-            <p className="text-sm text-muted-foreground">
-              With this off, a wipe or ephemeral redeploy means staff sign in again, MCP re-OAuths, open
-              proposals and undelivered lead retries on this machine are lost.
-            </p>
+        </div>
+      </div>
+
+      {data?.status.backup_behind && (
+        <p className="text-sm text-amber-700 dark:text-amber-400" data-testid="text-backup-behind">
+          {data.status.summary ||
+            "Cloud backup is behind. If this machine is replaced or the disk is emptied before catch-up, the latest open work can be lost."}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setLimitationsOpen(true)}
+          data-testid="button-survive-limitations"
+        >
+          What survives / what does not
+        </Button>
+      </div>
+
+      <Collapsible>
+        <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <ChevronDown className="h-3.5 w-3.5" />
+          Read more (advanced)
+        </CollapsibleTrigger>
+        <CollapsibleContent className="mt-2 text-xs text-muted-foreground space-y-2 leading-relaxed">
+          <p>
+            Uses encrypted blobs under <span className="font-mono">mcp-auth/</span> (sessions, MCP) and{" "}
+            <span className="font-mono">durability/</span> (proposals hot + monthly archives, leads hot).
+            Needs <span className="font-mono">GCS_BUCKET_NAME</span> and{" "}
+            <span className="font-mono">MCP_TOKEN_ENCRYPTION_KEY</span> (64 hex). Closed proposal history
+            older than 60 days stays in monthly archives until you load a month from Proposals.
+          </p>
+          {mcpAuthSamples.length > 0 && (
+            <div>
+              <p className="font-medium text-foreground mb-1">MCP auth samples</p>
+              <KeySampleList keys={mcpAuthSamples} />
+            </div>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setLimitationsOpen(true)}
-            data-testid="button-survive-limitations"
-          >
-            What survives / what does not
-          </Button>
-          <Collapsible>
-            <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-              <ChevronDown className="h-3.5 w-3.5" />
-              Read more (advanced)
-            </CollapsibleTrigger>
-            <CollapsibleContent className="mt-2 text-xs text-muted-foreground space-y-1.5 leading-relaxed">
-              <p>
-                Uses encrypted blobs under <span className="font-mono">mcp-auth/</span> (sessions, MCP) and{" "}
-                <span className="font-mono">durability/</span> (proposals hot + monthly archives, leads hot).
-                Needs <span className="font-mono">GCS_BUCKET_NAME</span> and{" "}
-                <span className="font-mono">MCP_TOKEN_ENCRYPTION_KEY</span> (64 hex). Closed proposal history
-                older than 60 days stays in monthly archives until you load a month from Proposals.
-              </p>
-            </CollapsibleContent>
-          </Collapsible>
-        </CardContent>
-      </Card>
+          {durabilitySamples.length > 0 && (
+            <div>
+              <p className="font-medium text-foreground mb-1">Durability samples</p>
+              <KeySampleList keys={durabilitySamples} />
+            </div>
+          )}
+        </CollapsibleContent>
+      </Collapsible>
 
       <Dialog open={limitationsOpen} onOpenChange={setLimitationsOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="dialog-survive-limitations">
@@ -719,15 +718,15 @@ function SurviveRedeploysCard() {
             <DialogDescription>
               {!gcsReady && enabled === false
                 ? "Turn this on only after cloud storage and the encryption key are configured."
-                : "Compare what happens with Survive redeploys off vs on."}
+                : "Compare only on this machine vs also in cloud. Risk is a new server or empty disk — not every code deploy."}
             </DialogDescription>
           </DialogHeader>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Capability</TableHead>
-                <TableHead>Without cloud</TableHead>
-                <TableHead>With cloud</TableHead>
+                <TableHead>Only on this machine</TableHead>
+                <TableHead>Also in cloud</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -747,7 +746,7 @@ function SurviveRedeploysCard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 
@@ -763,6 +762,14 @@ export default function CloudSyncPage() {
     isFetching: inventoryFetching,
     dataUpdatedAt: inventoryUpdatedAt,
   } = useGcsSyncInventory();
+  const { data: durabilityData, isLoading: durabilityLoading } = useQuery<DurabilityApiResponse>({
+    queryKey: ["/api/admin/durability"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/durability", { headers: getSessionHeaders() });
+      if (!res.ok) throw new Error("Failed to load durability settings");
+      return res.json();
+    },
+  });
   const { data: sites } = useQuery<SiteRegistryEntry[]>({
     queryKey: ["/api/sites"],
     staleTime: 30_000,
@@ -770,44 +777,81 @@ export default function CloudSyncPage() {
   const { recheckGcsMigration, recheckingGcs, recheckMessage } = useSystemAlerts();
   const formatSitePath = useFormatSitePath();
   const [siteFilter, setSiteFilter] = useState<string>("all");
-  const [showInventoryAdvanced, setShowInventoryAdvanced] = useState(false);
+  const [showDiagnosticsAdvanced, setShowDiagnosticsAdvanced] = useState(false);
   const [connectionTestOpen, setConnectionTestOpen] = useState(false);
   const [connectionTestResult, setConnectionTestResult] = useState<GcsConnectionTestResponse | null>(null);
   const [connectionTestError, setConnectionTestError] = useState<string | null>(null);
   const [testingConnection, setTestingConnection] = useState(false);
   const [showConnectionTestAdvanced, setShowConnectionTestAdvanced] = useState(false);
+  const [planeOpen, setPlaneOpen] = useState<Partial<Record<PlaneId, boolean>>>({});
+  const [planesInitialized, setPlanesInitialized] = useState(false);
 
-  const inventorySiteFolders = useMemo(() => {
-    const folders = new Set<string>();
-    for (const row of inventory?.rows ?? []) {
-      if (row.siteFolder) folders.add(row.siteFolder);
+  const diagnostics = status?.diagnostics;
+  const rows = inventory?.rows ?? [];
+  const isRefreshing = isFetching || inventoryFetching;
+
+  const durabilityInput: DurabilityPlaneInput = durabilityData
+    ? {
+        surviveRedeploys: durabilityData.config.surviveRedeploys === true,
+        active: durabilityData.active === true,
+        hydrated: durabilityData.status.hydrated === true,
+        backup_behind: durabilityData.status.backup_behind === true,
+        summary: durabilityData.status.summary,
+        gcs_ready: durabilityData.gcs_ready === true,
+      }
+    : null;
+
+  const planes = useMemo(
+    () =>
+      computeAllPlanes({
+        status,
+        rows,
+        siteFilter,
+        durability: durabilityInput,
+      }),
+    // durabilityInput fields are primitives from durabilityData
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [status, rows, siteFilter, durabilityData],
+  );
+
+  useEffect(() => {
+    if (planesInitialized) return;
+    if (isLoading || inventoryLoading || durabilityLoading) return;
+    const next: Partial<Record<PlaneId, boolean>> = {};
+    for (const p of planes) {
+      if (p.needsAttention) next[p.id] = true;
     }
-    return [...folders].sort();
-  }, [inventory?.rows]);
+    setPlaneOpen(next);
+    setPlanesInitialized(true);
+  }, [planes, planesInitialized, isLoading, inventoryLoading, durabilityLoading]);
 
   const domainByContentFolder = useMemo(() => {
     const map = new Map<string, string>();
-    for (const site of sites ?? []) {
-      map.set(site.contentFolder, site.domain);
+    for (const s of sites ?? []) {
+      if (s.contentFolder) map.set(s.contentFolder, s.domain);
     }
     return map;
   }, [sites]);
 
-  const filteredInventoryRows = useMemo(() => {
-    if (!inventory?.rows) return [];
-    if (siteFilter === "all") return inventory.rows;
-    if (siteFilter === "platform") return inventory.rows.filter((r) => !r.siteFolder);
-    return inventory.rows.filter((r) => r.siteFolder === siteFilter);
-  }, [inventory?.rows, siteFilter]);
+  const inventorySiteFolders = useMemo(() => {
+    const folders = new Set<string>();
+    for (const row of rows) {
+      if (row.siteFolder) folders.add(row.siteFolder);
+    }
+    return [...folders].sort();
+  }, [rows]);
 
-  const pendingRows = filteredInventoryRows.filter((r) => r.status === "pending");
-  const diagnostics = status?.diagnostics;
-  const lastRefreshedAt = Math.max(statusUpdatedAt ?? 0, inventoryUpdatedAt ?? 0);
-  const isRefreshing = isFetching || inventoryFetching;
+  const mediaRows = useMemo(() => mediaInventoryRows(rows, siteFilter), [rows, siteFilter]);
+  const sidecarRows = useMemo(() => sidecarInventoryRows(rows, siteFilter), [rows, siteFilter]);
+  const platformRows = useMemo(() => platformInventoryRows(rows), [rows]);
+  const pendingKeys = status?.pendingUploadKeys ?? [];
+
+  const lastRefreshedAt = Math.max(statusUpdatedAt || 0, inventoryUpdatedAt || 0);
 
   const handleRefresh = () => {
     void refetch();
     void queryClient.invalidateQueries({ queryKey: ["/api/admin/gcs-sync-inventory"] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/admin/durability"] });
   };
 
   const handleTestConnection = async () => {
@@ -816,19 +860,18 @@ export default function CloudSyncPage() {
     try {
       const res = await fetch("/api/admin/gcs-connection-test", {
         method: "POST",
-        credentials: "include",
         headers: getSessionHeaders(),
       });
-      const body = await res.json();
       if (!res.ok) {
-        throw new Error(typeof body.error === "string" ? body.error : `Test failed (${res.status})`);
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body.error === "string" ? body.error : "Connection test failed");
       }
-      setConnectionTestResult(body as GcsConnectionTestResponse);
+      const result = (await res.json()) as GcsConnectionTestResponse;
+      setConnectionTestResult(result);
       setConnectionTestOpen(true);
       void queryClient.invalidateQueries({ queryKey: ["/api/admin/gcs-sync-status", "detail"] });
       void queryClient.invalidateQueries({ queryKey: ["/api/admin/gcs-sync-inventory"] });
     } catch (err) {
-      setConnectionTestResult(null);
       setConnectionTestError(err instanceof Error ? err.message : "Connection test failed");
       setConnectionTestOpen(true);
     } finally {
@@ -836,18 +879,15 @@ export default function CloudSyncPage() {
     }
   };
 
-  const statusForBadge: GcsSyncStatusDetail =
-    status ?? {
-      available: false,
-      bucketName: null,
-      status: "unavailable",
-      pendingUploads: 0,
-      pendingUploadKeys: [],
-      imageQueuePending: 0,
-      imageQueueBusy: false,
-      migrationRequired: false,
-      isProduction: false,
-    };
+  const setOpen = (id: PlaneId, open: boolean) => {
+    setPlaneOpen((prev) => ({ ...prev, [id]: open }));
+  };
+
+  const connectionPlane = planes.find((p) => p.id === "connection")!;
+  const mediaPlane = planes.find((p) => p.id === "media")!;
+  const sidecarsPlane = planes.find((p) => p.id === "sidecars")!;
+  const platformPlane = planes.find((p) => p.id === "platform")!;
+  const survivePlane = planes.find((p) => p.id === "survive")!;
 
   return (
     <div className="min-h-screen bg-background p-6 space-y-6 max-w-6xl mx-auto">
@@ -865,8 +905,12 @@ export default function CloudSyncPage() {
               Cloud Sync
             </h1>
             <p className="text-sm text-muted-foreground mt-0.5 max-w-2xl" data-testid="text-cloud-sync-subtitle">
-              Deployment-wide GCS health. Most bucket data syncs per site folder; a few items (e.g. user
-              store) are global across all sites.
+              Google Cloud health for media and runtime state that must survive hosts — not where you
+              publish YAML pages. Use{" "}
+              <Link href="/private/repository-sync" className="underline underline-offset-2 hover:text-foreground">
+                Repository Sync
+              </Link>{" "}
+              for content commits.
             </p>
           </div>
         </div>
@@ -905,77 +949,8 @@ export default function CloudSyncPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            ) : (
-              <CloudStatusBadge status={statusForBadge} />
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Bucket</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <CopyableMonoText text={status?.bucketName} testId="text-bucket-name" />
-              <MetricCardHelp testId="text-bucket-name-help">
-                Set <span className="font-mono">bucket_name</span> in the site registry (
-                <span className="font-mono">sites.yml</span>, GCS-synced in production), or use{" "}
-                <span className="font-mono">GCS_BUCKET_NAME</span> as a bootstrap fallback. Restart the server
-                after changing.
-              </MetricCardHelp>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pending uploads</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <p className="text-2xl font-bold tabular-nums" data-testid="text-pending-uploads">
-                {status?.pendingUploads ?? 0}
-              </p>
-              <MetricCardHelp testId="text-pending-uploads-help">
-                Site files waiting to be saved to the cloud. Changes are grouped together and upload
-                after a few seconds. Zero means nothing is waiting. Photos are handled separately in
-                Image queue.
-              </MetricCardHelp>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Image queue</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <p className="text-2xl font-bold tabular-nums" data-testid="text-image-queue-pending">
-                {status?.imageQueuePending ?? 0}
-              </p>
-              <MetricCardHelp testId="text-image-queue-help">
-                Photos still waiting to be prepared and saved to the cloud. When you add or change
-                images, they show up here until the work is done. Zero means everything is caught up.
-              </MetricCardHelp>
-              {status?.imageQueueBusy && (
-                <p className="text-xs text-muted-foreground">Processing now…</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <SurviveRedeploysCard />
-
       {status?.migrationRequired && (
-        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
+        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20" data-testid="banner-gcs-migration">
           <CardContent className="pt-6">
             <p className="text-sm text-foreground font-medium">GCS migration required</p>
             <p className="text-sm text-muted-foreground mt-1">
@@ -1008,210 +983,167 @@ export default function CloudSyncPage() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Sync inventory</CardTitle>
-          <CardDescription className="space-y-2">
-            <p>
-              Tracks sync state, media, and other shared files between this instance and the GCS bucket.
-              Use the status column to spot items that are synced, pending upload, or local-only — click
-              &ldquo;Local only&rdquo; for details. Refresh above to re-check after uploads or deployments.
-            </p>
-            <p>
-              Single-file rows (sync state, form registry, validation cache, Search Console inspection,
-              runtime issues, sites.yml, and similar) show a ⋮ menu: <span className="font-medium text-foreground">View</span> local
-              content, <span className="font-medium text-foreground">Download from GCS</span> (overwrite
-              local and reload memory), or <span className="font-medium text-foreground">Upload to GCS</span>{" "}
-              (overwrite cloud). Last-write-wins. Upload only works in production with GCS configured.
-              Sync state and sync log ask for confirmation because they can affect GitHub sync.
-            </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-0 text-xs"
-              onClick={() => setShowInventoryAdvanced((v) => !v)}
-              data-testid="button-inventory-read-more"
-            >
-              {showInventoryAdvanced ? "Hide advanced" : "Read more (advanced)"}
-            </Button>
-            {showInventoryAdvanced && (
-              <ul className="list-disc pl-5 space-y-1 text-xs text-muted-foreground">
-                <li>
-                  <code>server/gcs-sync-artifacts.ts</code> — registry of View / Download / Upload actions
-                </li>
-                <li>
-                  <code>server/gcs-sync-inventory.ts</code> — inventory rows and <code>artifactKind</code>
-                </li>
-                <li>
-                  <code>client/src/pages/CloudSyncPage.tsx</code> — inventory table + education copy
-                </li>
-                <li>
-                  <code>shared/gcsKeys.ts</code> — canonical local filenames and GCS keys
-                </li>
-              </ul>
+      {(inventorySiteFolders.length > 0 || rows.some((r) => !r.siteFolder)) && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="cloud-sync-site-filter">
+          <span className="text-xs text-muted-foreground uppercase tracking-wide shrink-0">Site</span>
+          <ToggleButtonBar
+            value={siteFilter}
+            onValueChange={(v) => v && setSiteFilter(v)}
+            listTestId="inventory-site-filter"
+          >
+            <ToggleButtonBarTrigger value="all">All</ToggleButtonBarTrigger>
+            {rows.some((r) => !r.siteFolder) && (
+              <ToggleButtonBarTrigger value="platform">Global (All sites)</ToggleButtonBarTrigger>
             )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          {(inventorySiteFolders.length > 0 || (inventory?.rows.some((r) => !r.siteFolder) ?? false)) && (
-            <div className="px-6 py-3 border-b flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground uppercase tracking-wide shrink-0">Site</span>
-              <ToggleButtonBar
-                value={siteFilter}
-                onValueChange={(v) => v && setSiteFilter(v)}
-                listTestId="inventory-site-filter"
-              >
-                <ToggleButtonBarTrigger value="all">All</ToggleButtonBarTrigger>
-                {inventory?.rows.some((r) => !r.siteFolder) && (
-                  <ToggleButtonBarTrigger value="platform">Global (All sites)</ToggleButtonBarTrigger>
-                )}
-                {inventorySiteFolders.map((folder) => {
-                  const domain = domainByContentFolder.get(folder);
-                  return (
-                    <ToggleButtonBarTrigger
-                      key={folder}
-                      value={folder}
-                      title={domain ? `${domain} (${folder})` : folder}
-                    >
-                      <span className="font-mono">{domain ?? folder}</span>
-                    </ToggleButtonBarTrigger>
-                  );
-                })}
-              </ToggleButtonBar>
-            </div>
-          )}
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead>Local vs Cloud Paths</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {inventoryLoading ? (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                    <Loader2 className="h-5 w-5 animate-spin inline-block" />
-                  </TableCell>
-                </TableRow>
-              ) : filteredInventoryRows.length ? (
-                filteredInventoryRows.map((row) => {
-                  const categoryDescription = inventoryCategoryDescription(row.label);
-                  return (
-                  <TableRow key={row.id} data-testid={`inventory-row-${row.id}`}>
-                    <TableCell>
-                      <div className="flex flex-col gap-1 min-w-0">
-                        <div className="flex items-center gap-1 min-w-0">
-                          <span className="font-medium text-sm">{row.label}</span>
-                          {categoryDescription && (
-                            <InlineInfoPopover testId={`info-inventory-${row.id}`}>
-                              <p className="font-medium text-foreground">{row.label}</p>
-                              <p className="text-xs leading-relaxed">{categoryDescription}</p>
-                            </InlineInfoPopover>
-                          )}
-                        </div>
-                        {row.siteFolder && (
-                          <Badge variant="outline" className="text-[10px] w-fit font-mono font-normal">
-                            {row.siteFolder}
-                          </Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-[280px]">
-                      <div className="flex flex-col gap-1.5 min-w-0">
-                        <div
-                          className="flex items-baseline gap-1.5 min-w-0"
-                          title={row.localPath ?? undefined}
-                          data-testid={`inventory-local-path-${row.id}`}
-                        >
-                          <span className="text-[10px] uppercase tracking-wide text-muted-foreground shrink-0">
-                            Local
-                          </span>
-                          <span className="font-mono text-xs truncate">
-                            {formatInventoryLocalPath(row.localPath, row.siteFolder, formatSitePath)}
-                          </span>
-                        </div>
-                        <div
-                          className="flex items-baseline gap-1.5 min-w-0"
-                          title={row.gcsKey}
-                          data-testid={`inventory-cloud-path-${row.id}`}
-                        >
-                          <span className="text-[10px] uppercase tracking-wide text-muted-foreground shrink-0">
-                            Cloud
-                          </span>
-                          <span className="font-mono text-xs truncate">{row.gcsKey}</span>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1.5 items-start">
-                        <div className="flex items-center gap-1">
-                          <InventoryStatusBadge
-                            status={row.status}
-                            isProduction={status?.isProduction}
-                            testId={`badge-inventory-${row.id}`}
-                          />
-                          {row.artifactKind && (
-                            <SyncArtifactMenu
-                              kind={row.artifactKind}
-                              siteFolder={row.siteFolder}
-                              label={row.label}
-                            />
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground whitespace-nowrap" data-testid={`inventory-last-synced-${row.id}`}>
-                          {row.status === "pending" ? (
-                            "—"
-                          ) : (
-                            <>
-                              {formatDate(row.lastSyncedAt)}
-                              {row.lastSyncedSource && (
-                                <span className="ml-1 opacity-70">({row.lastSyncedSource})</span>
-                              )}
-                            </>
-                          )}
-                        </p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  );
-                })
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                    No inventory data
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      {pendingRows.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Pending uploads</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1">
-              {pendingRows.map((row) => (
-                <li key={row.id} className="font-mono text-xs text-muted-foreground truncate">
-                  {row.gcsKey}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+            {inventorySiteFolders.map((folder) => {
+              const domain = domainByContentFolder.get(folder);
+              return (
+                <ToggleButtonBarTrigger
+                  key={folder}
+                  value={folder}
+                  title={domain ? `${domain} (${folder})` : folder}
+                >
+                  <span className="font-mono">{domain ?? folder}</span>
+                </ToggleButtonBarTrigger>
+              );
+            })}
+          </ToggleButtonBar>
+          <p className="text-xs text-muted-foreground w-full sm:w-auto">
+            Filter applies to Media and Site sidecars. Platform and Survive stay global.
+          </p>
+        </div>
       )}
 
-      {diagnostics && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Bucket architecture</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
+      <div className="space-y-4">
+        <PlaneCard
+          plane={connectionPlane}
+          open={planeOpen.connection === true}
+          onOpenChange={(o) => setOpen("connection", o)}
+        >
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Bucket</p>
+                <CopyableMonoText text={status?.bucketName} testId="text-bucket-name" />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Set <span className="font-mono">bucket_name</span> in sites.yml or{" "}
+                  <span className="font-mono">GCS_BUCKET_NAME</span>. Restart after changing.
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Environment</p>
+                <p>{status?.isProduction ? "Production" : "Development"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Pending uploads</p>
+                <p className="text-lg font-semibold tabular-nums" data-testid="text-pending-uploads">
+                  {status?.pendingUploads ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Image queue</p>
+                <p className="text-lg font-semibold tabular-nums" data-testid="text-image-queue-pending">
+                  {status?.imageQueuePending ?? 0}
+                </p>
+                {status?.imageQueueBusy && (
+                  <p className="text-xs text-muted-foreground">Processing now…</p>
+                )}
+              </div>
+            </div>
+            {pendingKeys.length > 0 && (
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Pending keys</p>
+                <ul className="space-y-1">
+                  {pendingKeys.map((key) => (
+                    <li key={key} className="font-mono text-xs text-muted-foreground truncate">
+                      {key}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Use <span className="font-medium text-foreground">Test connection</span> in the header to
+              probe credentials and platform objects.
+            </p>
+          </div>
+        </PlaneCard>
+
+        <PlaneCard
+          plane={mediaPlane}
+          open={planeOpen.media === true}
+          onOpenChange={(o) => setOpen("media", o)}
+        >
+          <InventoryRowsTable
+            rows={mediaRows}
+            isProduction={status?.isProduction}
+            formatSitePath={formatSitePath}
+            loading={inventoryLoading}
+          />
+        </PlaneCard>
+
+        <PlaneCard
+          plane={sidecarsPlane}
+          open={planeOpen.sidecars === true}
+          onOpenChange={(o) => setOpen("sidecars", o)}
+        >
+          <p className="text-xs text-muted-foreground mb-2">
+            Single-file rows show a ⋮ menu: View, Download from GCS, or Upload to GCS (production).
+            Last-write-wins.
+          </p>
+          <InventoryRowsTable
+            rows={sidecarRows}
+            isProduction={status?.isProduction}
+            formatSitePath={formatSitePath}
+            loading={inventoryLoading}
+          />
+        </PlaneCard>
+
+        <PlaneCard
+          plane={platformPlane}
+          open={planeOpen.platform === true}
+          onOpenChange={(o) => setOpen("platform", o)}
+        >
+          <InventoryRowsTable
+            rows={platformRows}
+            isProduction={status?.isProduction}
+            formatSitePath={formatSitePath}
+            loading={inventoryLoading}
+          />
+        </PlaneCard>
+
+        <PlaneCard
+          plane={survivePlane}
+          open={planeOpen.survive === true}
+          onOpenChange={(o) => setOpen("survive", o)}
+        >
+          <SurvivePlaneDrill
+            data={durabilityData}
+            isLoading={durabilityLoading}
+            mcpAuthSamples={diagnostics?.platform?.mcpAuthSamples ?? []}
+            durabilitySamples={diagnostics?.platform?.durabilitySamples ?? []}
+          />
+        </PlaneCard>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Diagnostics</CardTitle>
+          <CardDescription>
+            Bucket layout probes and key samples for engineers. Not required for day-to-day sync health.
+          </CardDescription>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-0 text-xs w-fit"
+            onClick={() => setShowDiagnosticsAdvanced((v) => !v)}
+            data-testid="button-diagnostics-read-more"
+          >
+            {showDiagnosticsAdvanced ? "Hide advanced" : "Read more (advanced)"}
+          </Button>
+        </CardHeader>
+        {showDiagnosticsAdvanced && diagnostics && (
+          <CardContent className="space-y-3 text-sm" data-testid="diagnostics-advanced">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <p className="text-muted-foreground text-xs uppercase tracking-wide mb-1">Old layout</p>
@@ -1253,9 +1185,6 @@ export default function CloudSyncPage() {
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   Platform (multisite)
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Global configuration and state files shared across all sites (not tied to any single site).
-                </p>
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1281,59 +1210,6 @@ export default function CloudSyncPage() {
                     ))}
                   </TableBody>
                 </Table>
-                {diagnostics.platform.mcpAuthSamples.length > 0 && (
-                  <div>
-                    <div className="flex items-center gap-1 mb-1">
-                      <p className="text-muted-foreground text-xs">MCP auth samples</p>
-                      <InlineInfoPopover testId="info-mcp-auth-samples">
-                        <p className="font-medium text-foreground">MCP auth in GCS</p>
-                        <p className="text-xs leading-relaxed">
-                          Encrypted files used by the MCP server (Cursor and other integrations) to keep OAuth
-                          state across deploys. They use the platform-wide{" "}
-                          <span className="font-mono">mcp-auth/</span> prefix — shared across all sites, not
-                          stored under a site folder.
-                        </p>
-                        <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed">
-                          <li>
-                            <span className="font-mono">clients.enc</span> — registered OAuth clients
-                          </li>
-                          <li>
-                            <span className="font-mono">tokens.enc</span> — issued access tokens
-                          </li>
-                          <li>
-                            <span className="font-mono">bc-cache.enc</span> — cached BreatheCode API credentials
-                          </li>
-                          <li>
-                            <span className="font-mono">staff-sessions.enc</span> — staff login sessions (Survive
-                            redeploys)
-                          </li>
-                        </ul>
-                        <p className="text-xs leading-relaxed">
-                          Contents are AES-256-GCM encrypted. This list is a diagnostic sample of keys found in
-                          the bucket — not the decrypted data. Enablement and offboarding: see{" "}
-                          <span className="font-mono">docs/runbooks/mcp-oauth-persistence.md</span> in the app repo.
-                          Sync only runs when Survive redeploys is on.
-                        </p>
-                      </InlineInfoPopover>
-                    </div>
-                    <KeySampleList keys={diagnostics.platform.mcpAuthSamples} />
-                  </div>
-                )}
-                {(diagnostics.platform.durabilitySamples?.length ?? 0) > 0 && (
-                  <div>
-                    <div className="flex items-center gap-1 mb-1">
-                      <p className="text-muted-foreground text-xs">Durability samples</p>
-                      <InlineInfoPopover testId="info-durability-samples">
-                        <p className="font-medium text-foreground">Survive redeploys blobs</p>
-                        <p className="text-xs leading-relaxed">
-                          Encrypted proposal and lead-outbox snapshots under{" "}
-                          <span className="font-mono">durability/</span>. Written when Survive redeploys is on.
-                        </p>
-                      </InlineInfoPopover>
-                    </div>
-                    <KeySampleList keys={diagnostics.platform.durabilitySamples ?? []} />
-                  </div>
-                )}
               </div>
             )}
 
@@ -1386,9 +1262,28 @@ export default function CloudSyncPage() {
                 )}
               </div>
             ))}
+
+            <ul className="list-disc pl-5 space-y-1 text-xs text-muted-foreground pt-2">
+              <li>
+                <code>server/gcs-sync-inventory.ts</code> — inventory rows
+              </li>
+              <li>
+                <code>shared/gcsKeys.ts</code> — canonical local filenames and GCS keys
+              </li>
+              <li>
+                <code>server/gcs-connection-test.ts</code> — probe runner
+              </li>
+            </ul>
           </CardContent>
-        </Card>
-      )}
+        )}
+        {showDiagnosticsAdvanced && !diagnostics && (
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              {isLoading ? "Loading diagnostics…" : "No architecture diagnostics available."}
+            </p>
+          </CardContent>
+        )}
+      </Card>
 
       <Card>
         <CardHeader>
@@ -1414,7 +1309,7 @@ export default function CloudSyncPage() {
             <DialogTitle>GCS connection test</DialogTitle>
             <DialogDescription className="text-xs leading-relaxed pt-1">
               <span className="font-medium text-foreground">Refresh</span> reloads cached status and
-              inventory tables.{" "}
+              inventory.{" "}
               <span className="font-medium text-foreground">Test connection</span> actively probes GCS
               credentials, bucket API, architecture, and platform objects.
             </DialogDescription>
@@ -1479,7 +1374,7 @@ export default function CloudSyncPage() {
               }}
               data-testid="button-connection-test-refresh"
             >
-              Refresh page data
+              Refresh status
             </Button>
           </DialogFooter>
         </DialogContent>
