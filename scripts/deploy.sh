@@ -25,7 +25,7 @@
 # Optional: SKIP_CONTENT_FLUSH=1 (deploy even with unpushed server content; copies saved to
 #   persistent/unpushed-content/<release>/). See "Content check" below and docs/vps.md.
 # Optional: SKIP_RENDER_GATE=1 (go live even when the page render check fails; it still reports).
-# Optional: DEPLOY_RUN_URL (Actions run link stored with the render check result).
+# Optional: DEPLOY_RUN_URL (Actions run link stored in version.json + render check result).
 set -euo pipefail
 
 APP_ROOT=/opt/website-v3
@@ -387,9 +387,14 @@ except ValueError:
 new_version = ".".join(parts)
 deployed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 payload = {"version": new_version, "deployedAt": deployed_at}
+actions_url = (os.environ.get("DEPLOY_RUN_URL") or "").strip()
+if actions_url:
+    payload["actionsUrl"] = actions_url
 dest_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
 print(
-    f"[deploy] version bumped: {version} → {new_version} (deployedAt={deployed_at})",
+    f"[deploy] version bumped: {version} → {new_version} (deployedAt={deployed_at}"
+    + (f", actionsUrl={actions_url}" if actions_url else "")
+    + ")",
     flush=True,
 )
 PY

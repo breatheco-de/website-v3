@@ -627,7 +627,11 @@ export function DebugPanelContent(props: DebugPanelContentProps) {
     setDetachConfirmOpen(true);
   }, []);
 
-  const { data: versionData } = useQuery<{ version: string; deployedAt?: string | null }>({
+  const { data: versionData } = useQuery<{
+    version: string;
+    deployedAt?: string | null;
+    actionsUrl?: string | null;
+  }>({
     queryKey: ["/api/version"],
     staleTime: Infinity,
   });
@@ -1388,14 +1392,24 @@ export function DebugPanelContent(props: DebugPanelContentProps) {
                     )}
                   </div>
                   {versionData?.version && (
-                    <span
-                      className="text-[10px] text-muted-foreground px-1 -mx-1"
+                    <a
+                      href={
+                        versionData.actionsUrl ||
+                        "https://github.com/breatheco-de/website-v3/actions/workflows/deploy-vps.yml"
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10px] text-muted-foreground px-1 -mx-1 cursor-pointer hover:text-foreground hover:underline underline-offset-2 rounded"
                       data-testid="text-app-version"
-                      title={versionData.deployedAt || undefined}
+                      title={
+                        versionData.deployedAt
+                          ? `Deployed ${versionData.deployedAt} — open GitHub Actions`
+                          : "Open GitHub Actions"
+                      }
                     >
                       v{versionData.version}
                       {versionDeployedLabel ? ` · ${versionDeployedLabel}` : ""}
-                    </span>
+                    </a>
                   )}
                 </div>
                 <div className="flex items-center gap-1">

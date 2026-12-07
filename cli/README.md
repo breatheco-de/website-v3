@@ -58,7 +58,7 @@ After the agent successfully connects (first MCP `initialize`), Caxton prints a 
 
 **New install:** open the site Debug bubble and use **Become the first admin** (create / continue with existing / rotate). That seals setup; the connection token is shown once for optional MCP.
 
-**Dev mint:** `npx caxton-cms token` (or `token --user <name>`; project folder; Caxton stopped) while bootstrap is unsealed. Refused in production and after `.local/bootstrap-sealed` exists. Same token unlocks staff sign-in and MCP for the local bootstrap user. See [docs/local-connection-token.md](../docs/local-connection-token.md).
+**Dev mint:** `npx caxton-cms token` (or `token --user <name>`; project folder; Caxton stopped). Refused in production only — sealed installs can still rotate the local token (does not reopen UI bootstrap). Same token unlocks staff sign-in and MCP for the local bootstrap user. See [docs/local-connection-token.md](../docs/local-connection-token.md).
 
 New projects default to `PORT=5050` (macOS AirPlay often owns `:5000`). Always open `http://127.0.0.1:<port>` — not `localhost` — when testing on a Mac.
 

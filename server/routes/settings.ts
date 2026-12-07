@@ -331,23 +331,30 @@ function persistTrackingSettings(
 
 export function registerSettingsRoutes(app: Express): void {
   app.get("/api/version", (_req, res) => {
+    /** Fallback when version.json has no deploy run URL (local / older releases). */
+    const DEFAULT_ACTIONS_URL =
+      "https://github.com/breatheco-de/website-v3/actions/workflows/deploy-vps.yml";
     try {
       const versionPath = path.join(getPackageRoot(), "version.json");
       if (!fs.existsSync(versionPath)) {
-        res.json({ version: "1.0.0" });
+        res.json({ version: "1.0.0", actionsUrl: DEFAULT_ACTIONS_URL });
         return;
       }
       const content = fs.readFileSync(versionPath, "utf-8");
       const data = JSON.parse(content);
-      const payload: { version: string; deployedAt?: string } = {
+      const payload: { version: string; deployedAt?: string; actionsUrl: string } = {
         version: data.version || "1.0.0",
+        actionsUrl:
+          typeof data.actionsUrl === "string" && data.actionsUrl
+            ? data.actionsUrl
+            : DEFAULT_ACTIONS_URL,
       };
       if (typeof data.deployedAt === "string" && data.deployedAt) {
         payload.deployedAt = data.deployedAt;
       }
       res.json(payload);
     } catch {
-      res.json({ version: "1.0.0" });
+      res.json({ version: "1.0.0", actionsUrl: DEFAULT_ACTIONS_URL });
     }
   });
 

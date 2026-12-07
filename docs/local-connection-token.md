@@ -24,10 +24,10 @@ When the site has **no** `user_admin` and bootstrap is **not** sealed, opening t
 | Fact | Behavior |
 |---|---|
 | Seal file | `.local/bootstrap-sealed` |
-| After seal | No UI mint; CLI `token` refused when seal exists; GitHub will **not** auto-create a new admin if the admin list is empty |
+| After seal | No UI/network mint; GitHub will **not** auto-create a new admin if the admin list is empty. Local CLI `token` still mints/rotates (does not clear the seal) |
 | Demoting the last admin | Does **not** reopen bootstrap (while at least one admin still exists) |
 | Sealed + **zero** admins | Boot **heals**: deletes the seal and reopens first-admin claim (false seal / wiped staff list) |
-| Token after UI success | Shredded from disk/env; session cookie remains |
+| Token after UI success | Shredded from disk/env; session cookie remains — re-mint locally with `npx caxton-cms token` if you need MCP again |
 | Break-glass | SSH only: delete seal + clear users (dangerous reinstall) — never a staff UI control |
 
 Existing installs that already have an admin get a seal written on boot **after** the staff list loads (without shredding a local token), so removing the last admin cannot reopen public mint. A sealed install with a completely empty admin list is treated as a reinstall: boot clears the seal so first-admin claim works again.
@@ -42,7 +42,7 @@ Anyone who knows the token **is** that local user (owner role pack). Grant capab
 
 ## Mint / rotate (CLI)
 
-Only while bootstrap is **unsealed** (and not in production mode):
+Local development only (refused in production). Works whether or not bootstrap is sealed — rotating the token does **not** reopen first-admin UI:
 
 ```bash
 # Interactive: asks for a local username
@@ -66,7 +66,7 @@ Agentic local/cloud start also requires an owner (same prompt or `--user`).
 | Connection-token staff paste while bootstrap open | Allowed (setup window) |
 | After seal / normal production | Connection-token staff paste denied |
 | `caxton-cms token` in production | Refused |
-| `caxton-cms token` when seal exists | Refused |
+| `caxton-cms token` when seal exists (local) | Allowed — rotates `.local/connection-token` only; seal stays |
 | `WEBLIFY_ALLOW_CONNECTION_TOKEN_STAFF` in production | **Ignored**; if set → **process refuses to start** |
 | GCS user-store sync | `connectionTokenOwner` users are **never** uploaded; stripped on download |
 
