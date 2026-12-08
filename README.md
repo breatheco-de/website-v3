@@ -30,6 +30,7 @@ Caxton is under active development. The core CMS is production-tested; some pack
 | `llms.txt` / GEO, first-admin + connection tokens | Shipped |
 | VPS / generic Node deploy + Sidequest worker | Shipped |
 | `npx caxton-cms` runtime + create-in-empty-folder | Shipped |
+| DigitalOcean Marketplace 1-Click (Packer + private snapshot) | In progress |
 | Full decoupling from upstream branding and APIs | In progress |
 | Hosted demo | Planned |
 
@@ -208,6 +209,8 @@ Staff sign-in is **GitHub OAuth** when a GitHub App is configured. For localhost
 
 Anywhere Node 20+ runs. No Docker required, no managed database to provision for content.
 
+**Beachhead one-click:** DigitalOcean Marketplace 1-Click (Packer image). Build a private snapshot first, then submit to Vendor Portal — [docs/caxton/README.md](docs/caxton/README.md), [packaging/digitalocean/README.md](packaging/digitalocean/README.md). Deploy link after publish: `https://marketplace.digitalocean.com/apps/caxton?action=deploy`.
+
 ```bash
 # Preferred: pin the engine
 npx caxton-cms@<version> --production
@@ -221,6 +224,7 @@ Run **Sidequest** as a separate process/unit so saves stay fast while indexes an
 
 | Target | Notes |
 |---|---|
+| **DigitalOcean 1-Click** | Marketplace path — [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
 | **VPS** | Reference deployment — [docs/vps.md](docs/vps.md) |
 | **Docker** | Bring your own image; same `build` + `start` + Sidequest |
 | **Any Node host** | Railway, Fly.io, a laptop — web + worker |
@@ -235,6 +239,8 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | Get it running locally | [INSTALL.md](INSTALL.md) |
 | Understand multi-site setup | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
+| One-click on DigitalOcean | [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
+| Caxton product terms / privacy | [docs/caxton/](docs/caxton/) |
 | Put media in Google Cloud Storage | [docs/media-storage.md](docs/media-storage.md) |
 | Put the site behind a CDN (optional; not in use today) | [docs/cloudflare-cdn-setup.md](docs/cloudflare-cdn-setup.md) |
 | Wire up analytics | [docs/gtm-analytics-setup.md](docs/gtm-analytics-setup.md) |
@@ -252,6 +258,7 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 - [x] Page-level A/B, proposals / swarm, acquisition + GEO surfaces
 - [x] `npx caxton-cms` create / resume / `--production`
 - [ ] Full decoupling from legacy upstream integrations
+- [ ] DigitalOcean Marketplace listing live (`?action=deploy`)
 - [ ] Starter templates (blog, docs, SaaS landing, portfolio)
 - [ ] Plugin API for third-party components
 - [ ] Hosted demo you can click through

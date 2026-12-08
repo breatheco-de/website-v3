@@ -1,0 +1,52 @@
+# DigitalOcean Marketplace — listing copy (Caxton)
+
+Use this when filling Vendor Portal listing fields. Say clearly that **DigitalOcean does not build or support Caxton**.
+
+## Summary
+
+Caxton is an agentic, Git-backed CMS you run on your own Droplet. Edit pages in place; AI agents use the same validation. Content stays in Git.
+
+## Description (long)
+
+Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing on the live page, and MCP agents that write through the same gates. This 1-Click Droplet installs a pinned Caxton engine with nginx, a tiny starter landing, and a first-admin wizard.
+
+**After create**
+
+1. Open the Droplet IP in a browser.
+2. Become the first admin via the staff bubble.
+3. Edit the starter page at `/en`.
+4. Optionally attach a domain (`setup-domain.sh`) and connect GitHub for content sync.
+
+**Not included / non-effects**
+
+- DigitalOcean does not support Caxton software.
+- Updating the Droplet image is separate from publishing page content (content sync is GitHub).
+- Turnstile uses Cloudflare test keys until you add your own.
+- Survive redeploys (optional cloud durability) is off by default.
+
+## Software included (examples)
+
+| Name | Version | License |
+|---|---|---|
+| Ubuntu Linux | 24.04 | — |
+| Node.js | 24.x | — |
+| nginx | distro | — |
+| Caxton CMS | (pin at submit) | MIT |
+
+## Links
+
+- Website / product: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/README.md
+- Getting started: https://github.com/breatheco-de/website-v3/blob/main/docs/marketplace/getting-started.md
+- Support URL: https://github.com/breatheco-de/website-v3/issues
+- License: https://github.com/breatheco-de/website-v3/blob/main/LICENSE
+- Terms: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/terms.md
+- Privacy: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/privacy.md
+
+## Deploy link (after publish)
+
+`https://marketplace.digitalocean.com/apps/caxton?action=deploy`
+
+## Minimum Droplet
+
+- Build image on `s-1vcpu-1gb` so all plans stay available.
+- Recommend **2 GB RAM** for comfortable production use.

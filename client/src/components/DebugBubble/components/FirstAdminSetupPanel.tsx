@@ -137,8 +137,8 @@ export function FirstAdminSetupPanel(props: FirstAdminSetupPanelProps) {
     <div className="space-y-3" data-testid="first-admin-setup-panel">
       <h3 className="font-semibold text-sm">Become the first admin</h3>
       <p className="text-xs text-muted-foreground">
-        This install has no admin yet. Choose a local username to finish setup. You become admin
-        immediately. Optional: copy a one-time secret afterward for MCP agents.
+        This Droplet is your Caxton. Finish setup to own the install, then connect your domain and
+        GitHub when ready. Pages live in Git; this server runs the app.
       </p>
 
       {(error || props.authError) && (
@@ -231,6 +231,15 @@ export function FirstAdminSetupPanel(props: FirstAdminSetupPanelProps) {
         </button>
       )}
 
+      <div className="rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 space-y-1.5">
+        <p className="text-xs font-medium text-foreground">After you are admin</p>
+        <ul className="text-xs text-muted-foreground list-disc pl-4 space-y-1">
+          <li>Open your starter landing at /en and edit it in place.</li>
+          <li>Point DNS at this Droplet, then run the domain script if you want HTTPS.</li>
+          <li>Connect GitHub (content sync) so pages stay portable in Git.</li>
+        </ul>
+      </div>
+
       <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
         <CollapsibleTrigger
           className="text-xs text-muted-foreground underline-offset-2 hover:underline"
@@ -246,7 +255,19 @@ export function FirstAdminSetupPanel(props: FirstAdminSetupPanelProps) {
             After success, setup is sealed on this server and cannot reopen from the UI. Losing the
             connection token is fine — keep your staff session; use GitHub later for agents.
           </p>
-          <p>Single-server installs only. A wiped empty machine is a reinstall, not a bypass.</p>
+          <p>
+            Marketplace Droplets set <span className="font-mono">SITE_URL</span>,{" "}
+            <span className="font-mono">SESSION_SECRET</span>, and{" "}
+            <span className="font-mono">MCP_SERVER_SECRET</span> on first boot under{" "}
+            <span className="font-mono">/opt/caxton/.env</span>. Turnstile uses Cloudflare test keys
+            until you replace them. Domain TLS:{" "}
+            <span className="font-mono">/opt/caxton/marketplace/setup-domain.sh</span>.
+          </p>
+          <p>
+            Survive redeploys (Cloud Sync) is off by default — turn it on before moving to a wiped
+            or ephemeral host. A wiped empty machine is a reinstall, not a bypass.
+          </p>
+          <p>Single-server installs only.</p>
         </CollapsibleContent>
       </Collapsible>
 

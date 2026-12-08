@@ -1,0 +1,17 @@
+#!/bin/sh
+cat <<'EOF'
+
+  Caxton CMS (DigitalOcean 1-Click)
+  ---------------------------------
+  1. Open http://YOUR_DROPLET_IP in a browser
+  2. Use the staff bubble → Become the first admin
+  3. Connect your domain and GitHub when ready
+
+  Starter site: /en   Health: /health
+  Docs: https://github.com/breatheco-de/website-v3/blob/main/docs/marketplace/getting-started.md
+  Support: https://github.com/breatheco-de/website-v3/issues
+  DigitalOcean does not support this software — Caxton does.
+
+  Optional domain TLS: /opt/caxton/marketplace/setup-domain.sh
+
+EOF

@@ -459,6 +459,13 @@ app.use((req, res, next) => {
   const { contentWritePauseMiddleware } = await import("./content-write-pause");
   app.use(contentWritePauseMiddleware);
 
+  const {
+    marketplaceSetupMiddleware,
+    registerMarketplaceSetupRoutes,
+  } = await import("./marketplace-setup");
+  registerMarketplaceSetupRoutes(app);
+  app.use(marketplaceSetupMiddleware);
+
   const server = await registerRoutes(app);
 
   // Fallback redirects: only fire for URLs that would otherwise 404

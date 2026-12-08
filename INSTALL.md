@@ -13,6 +13,8 @@ This document explains how to set up and run **Caxton** (the agentic CMS) locall
 
 No other runtime or containerisation tool is required. The website runs with `npm run dev`. Background jobs need a second terminal: `npm run sidequest`.
 
+**DigitalOcean one-click:** see [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) and [packaging/digitalocean/README.md](packaging/digitalocean/README.md) (private Packer snapshot before Marketplace submit).
+
 ---
 
 ## Local Setup

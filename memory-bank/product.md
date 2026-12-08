@@ -44,7 +44,7 @@ High-stakes conversations this product rehearses: “Can we ship this landing wi
 ## 5. Jobs to be done
 
 - **Company:** Run lead-gen (or client) sites cheaply, with humans and AI improving pages against real traffic and ads data—without WordPress entropy or headless sticker shock.
-- **Owner / buyer:** One-click-ish deploy, own the server, connect GA4/GSC/Ads/Meta once, then ask an agent to do real work under review.
+- **Owner / buyer:** One-click deploy on DigitalOcean Marketplace (private Packer snapshot first; Vendor Portal when proven), own the Droplet, connect GA4/GSC/Ads/Meta once, then ask an agent to do real work under review.
 - **Marketing operator:** Change copy, sections, and SEO on the live page; trust that agent edits won’t bypass the same rules.
 
 ---
@@ -70,7 +70,7 @@ High-stakes conversations this product rehearses: “Can we ship this landing wi
 
 ## 8. Success
 
-Qualitative for now: beachhead owner gets a live site, in-page edits, at least one agent path, and at least one connected source of truth (e.g. Search Console or GA4) without writing a briefing doc. Package page and README speak this persona first—not five equal audiences. Metrics stubs: time-to-first-publish, % installs with an integration connected, agent sessions that land a valid proposal/commit.
+Qualitative for now: beachhead owner gets a live site, in-page edits, at least one agent path, and at least one connected source of truth (e.g. Search Console or GA4) without writing a briefing doc. Package page and README speak this persona first—not five equal audiences. **Install path:** DigitalOcean Marketplace 1-Click (Packer image under `packaging/digitalocean/`; private snapshot test before Vendor Portal; Deploy link `?action=deploy`). Metrics stubs: time-to-first-publish, % installs with an integration connected, agent sessions that land a valid proposal/commit.
 
 ---
 
@@ -135,7 +135,7 @@ personas:
         I want WordPress economics and ownership, but I want to talk to an AI that
         already knows my funnel and can change the site without me becoming the CMS.
       objections:
-        - If install is still “be a Node engineer,” this isn’t really one-click
+        - If install is still “be a Node engineer,” this isn’t really one-click (DO Marketplace + first-admin must stay the happy path)
         - I already have ChatGPT—why do I need another AI surface?
         - Git and YAML sound like something my marketer will refuse
         - Connecting Ads and GA4 will turn into another quarter-long project
