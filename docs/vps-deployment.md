@@ -12,8 +12,9 @@ operational reference for how the app runs today, not a migration plan.
 - App process: `website.service`
 - Internal health check: `http://127.0.0.1:5000/health`
 
-Production traffic goes straight from visitors to Nginx (DNS points at the
-droplet; no CDN or proxy in front), then to the Node app on loopback.
+Production traffic goes to Nginx on the droplet (DNS A/AAAA at the droplet by
+default), then to the Node app on loopback. Optional Cloudflare Proxied DNS
+in front: see [`cloudflare-cdn-setup.md`](cloudflare-cdn-setup.md).
 
 ## Network layout
 

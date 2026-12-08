@@ -823,6 +823,22 @@ if [[ "$ok" -ne 1 ]]; then
   exit 1
 fi
 
+# Optional Cloudflare edge purge (HTML CDN). Never fails the deploy.
+# Needs CLOUDFLARE_ZONE_ID + CLOUDFLARE_API_TOKEN with Zone → Cache Purge.
+# Token may be the same env used for Browser Rendering; grant purge on it when CF is enabled.
+if [[ -n "${CLOUDFLARE_ZONE_ID:-}" && -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+  echo "[deploy] purging Cloudflare cache (zone ${CLOUDFLARE_ZONE_ID})"
+  if ! curl -fsS -X POST \
+    "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
+    -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+    -H "Content-Type: application/json" \
+    --data '{"purge_everything":true}' >/dev/null; then
+    echo "[deploy] WARNING: Cloudflare purge failed (release stays live)" >&2
+  fi
+else
+  echo "[deploy] skip Cloudflare purge (CLOUDFLARE_ZONE_ID / CLOUDFLARE_API_TOKEN unset)"
+fi
+
 echo "[deploy] pruning old releases (keep active + $KEEP_RELEASES others)"
 ACTIVE="$(live_release_path)"
 # shellcheck disable=SC2012

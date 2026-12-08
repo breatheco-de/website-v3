@@ -27,6 +27,8 @@ Bold choices: write-and-return agent swarm with outbox coalesce/leases; 1 person
 
 **Tooling:** TypeScript, Vitest, Drizzle/SQLite, Sidequest workers, optional Qdrant, Husky + PR CI + MCP stress harness, DigitalOcean VPS deploy.
 
+**Edge / origin HTML cache:** Origin is the DigitalOcean droplet (Nginx → Node). Nginx can microcache public HTML GET/HEAD for 60s (bypass login cookies `4g_tok` / `4g_staff`; never `/api/`, `/preview-frame`, `/health`). Optional Cloudflare Proxied DNS caches HTML at the edge with **Respect origin** `Cache-Control` (same exclusions); deploy may purge the zone when `CLOUDFLARE_ZONE_ID` + token are set. See [`docs/cloudflare-cdn-setup.md`](../docs/cloudflare-cdn-setup.md).
+
 ---
 
 ## 3. Principles & patterns

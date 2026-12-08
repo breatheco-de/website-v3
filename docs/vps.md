@@ -4,6 +4,7 @@ Canonical doc for the DigitalOcean origin: layout, atomic deploy, ephemeral site
 
 Related runbooks (kept separate on purpose):
 
+- Optional Cloudflare edge HTML cache: [`cloudflare-cdn-setup.md`](cloudflare-cdn-setup.md)
 - sGTM prod cutover: [`sgtm-prod-cutover.md`](sgtm-prod-cutover.md)
 - sGTM migration context: [`sgtm-self-host-migration-context.md`](sgtm-self-host-migration-context.md)
 
@@ -20,7 +21,7 @@ Related runbooks (kept separate on purpose):
 | Lab TLS | Let’s Encrypt on **sslip** hostnames only |
 | Prod DNS cutover | App done; metrics / sGTM — see [§9 Cutover](#9-cutover-pending) |
 
-Security model: **no CDN or proxy in front**. DNS points straight at the droplet; Nginx terminates TLS (Let’s Encrypt) and sees real visitor IPs. Not a site meant to be browsed only by raw IP.
+Security model (default): DNS points straight at the droplet; Nginx terminates TLS (Let’s Encrypt) and sees real visitor IPs. **Optional Cloudflare** in front (edge HTML cache that respects origin `Cache-Control`): see [`cloudflare-cdn-setup.md`](cloudflare-cdn-setup.md). With Proxied DNS you must enable Nginx `real_ip` from Cloudflare ranges so limits/jails see visitors, not PoPs. Not a site meant to be browsed only by raw IP.
 
 Verify droplet IP / hostname in DigitalOcean; do not treat IPs in older notes as source of truth.
 
@@ -182,6 +183,8 @@ location /assets/ {
 `@app` is the named location that proxies to Node (define it next to the existing `proxy_pass` block if it does not exist yet). `nginx -t && systemctl reload nginx` after editing. `current` is a symlink that flips on deploy; nginx resolves it per request (unless `open_file_cache` is on), so a deploy needs no nginx reload.
 
 An `add_header` inside a `location` replaces every `add_header` inherited from the `server` block. If security headers (HSTS, `X-Content-Type-Options`, and so on) are set at server level, repeat them inside `location /assets/`, or assets go out without them.
+
+Do not fold HTML microcache into `/assets/`. HTML SSR caching is separate (`conf.d/html-microcache.conf` + proxy `location /`); see [`cloudflare-cdn-setup.md`](cloudflare-cdn-setup.md) §4.
 
 ### 4.6 Reading HTML timing and cache fill
 
@@ -409,13 +412,15 @@ MCP OAuth persistence across redeploys: see [`docs/runbooks/mcp-oauth-persistenc
 
 ### 7.5 Headers, rate limit, fail2ban nginx
 
-Priority: **(1)** Nginx headers + API rate limits, **(2)** optional fail2ban nginx jail. With nothing in front of Nginx, the connecting IP is the visitor’s, so the jail bans real clients (no proxy edges to protect).
+Priority: **(1)** Nginx headers + API rate limits, **(2)** optional fail2ban nginx jail. With nothing in front of Nginx, the connecting IP is the visitor’s, so the jail bans real clients (no proxy edges to protect). With Cloudflare Proxied, configure `real_ip` first ([`cloudflare-cdn-setup.md`](cloudflare-cdn-setup.md)); otherwise the jail bans Cloudflare PoPs.
 
 Suggested headers at origin (Nginx): `X-Content-Type-Options`, strict `Referrer-Policy`, frame policy / CSP as needed, HSTS only when visitors use prod HTTPS hostnames (not long HSTS on lab sslip).
 
-There is no CDN country header: code that needs the visitor’s country uses the IP lookup in `server/ads/visitor-country.ts` (cached per IP).
+There is no CDN country header required for ads consent: code that needs the visitor’s country uses the IP lookup in `server/ads/visitor-country.ts` (cached per IP). After Cloudflare + `real_ip`, that lookup still uses the visitor IP.
 
 Rate limit APIs/forms/`/mcp`, not a blunt global RPS on all static assets.
+
+Nginx HTML microcache (60s, bypass `4g_tok` / `4g_staff`, no cache for `/api/`, `/preview-frame`, `/health`) ships in the Caxton packaging site config; production hosts that use a certbot-managed server block should mirror those directives. Leave `/assets/` immutable caching unchanged.
 
 ### 7.6 Open questions for security review
 
