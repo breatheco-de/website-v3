@@ -345,6 +345,13 @@ Hiring-manager read: we gate on **contracts that keep agents and the design syst
 
 ### Production path (after `main`)
 
+Two engine channels (do not mix):
+
+| Channel | Who | How |
+|---|---|---|
+| **Actions VPS** | Internal `/opt/website-v3` trees | Merge `main` → `deploy-vps.yml` (below) |
+| **Marketplace / private Droplet** | Beachhead `/opt/caxton` | `npm run release:caxton -- patch` → tag `caxton-v*` → prebuilt GitHub Release → steward confirms **Update Caxton** in Settings → Server. Runbook: [packaging/digitalocean/README.md](packaging/digitalocean/README.md#publishing-a-prebuilt-release). |
+
 **Detached atomic release** (`deploy-vps.yml` → SSH → `setsid`/`nohup` `deploy.sh`):
 
 - Actions is an **observer**, not the process that holds the lock. `cancel-in-progress` kills the poller; the VPS job keeps going. Soft abort via `.deploy-state/<sha>.abort` only **before** symlink flip — post-cutover cancels do not rewind prod mid-flight. Job Summary reports the **real** VPS exit so a red “Cancelled” badge is not mistaken for “prod never changed.”

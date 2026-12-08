@@ -58,6 +58,7 @@
     "ssr:check": "bash scripts/ssr-check.sh",
     "test": "vitest run",
     "test:stress": "tsx scripts/stress/run.ts",
+    "release:caxton": "bash scripts/release-caxton.sh",
     "prepare": "husky"
   },
   "dependencies": {

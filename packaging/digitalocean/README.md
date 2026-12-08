@@ -63,6 +63,19 @@ Public HTML keeps the old process until the restart blip. Pages stay in Git; thi
 
 ### Publishing a prebuilt release
 
+Preferred (from a clean `main`, not behind `origin/main`):
+
+```bash
+npm run release:caxton                   # asks patch/minor/major/exact, then commit + tag
+npm run release:caxton -- patch          # bump, commit, tag caxton-vX.Y.Z locally
+npm run release:caxton -- minor --push   # also push main + tag (triggers workflow)
+npm run release:caxton -- 1.2.3 --dry-run
+```
+
+Gates: on `main`, clean tree, tag free; CI non-green is a warning only. Workflow still fails if tag ≠ `package.json`.
+
+Manual fallback:
+
 ```bash
 # Bump package.json version first — CI fails if tag ≠ package.json
 # From app repo root — or push tag caxton-vX.Y.Z (workflow .github/workflows/caxton-release.yml)

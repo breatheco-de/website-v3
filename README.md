@@ -211,6 +211,8 @@ Anywhere Node 20+ runs. No Docker required, no managed database to provision for
 
 **Beachhead one-click:** DigitalOcean Marketplace 1-Click (Packer image). Build a private snapshot first, then submit to Vendor Portal — [docs/caxton/README.md](docs/caxton/README.md), [packaging/digitalocean/README.md](packaging/digitalocean/README.md). Deploy link after publish: `https://marketplace.digitalocean.com/apps/caxton?action=deploy`.
 
+**Ship a Marketplace engine version** (not the Actions VPS path): from a clean `main`, `npm run release:caxton -- patch` (add `--push` to publish the `caxton-v*` tag). Details: [packaging/digitalocean/README.md](packaging/digitalocean/README.md#publishing-a-prebuilt-release). Droplet stewards then confirm **Update Caxton** in Settings → Server.
+
 ```bash
 # Preferred: pin the engine
 npx caxton-cms@<version> --production
@@ -240,6 +242,7 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | Understand multi-site setup | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
 | One-click on DigitalOcean | [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
+| Cut a Marketplace engine release (`caxton-v*`) | [packaging/digitalocean/README.md](packaging/digitalocean/README.md#publishing-a-prebuilt-release) (`npm run release:caxton`) |
 | Caxton product terms / privacy | [docs/caxton/](docs/caxton/) |
 | Put media in Google Cloud Storage | [docs/media-storage.md](docs/media-storage.md) |
 | Put the site behind a CDN (optional; not in use today) | [docs/cloudflare-cdn-setup.md](docs/cloudflare-cdn-setup.md) |

@@ -12,10 +12,13 @@ Until the public listing is approved, build a **private snapshot** and create a 
 
 See [packaging/digitalocean/README.md](../../packaging/digitalocean/README.md).
 
+**Maintainers — ship a new Droplet engine:** `npm run release:caxton -- patch` (optional `--push`) from clean `main`. Full gates and fallback: [Publishing a prebuilt release](../../packaging/digitalocean/README.md#publishing-a-prebuilt-release). Stewards update via Settings → Server (not Actions Deploy to VPS).
+
 ## Docs
 
 - [Getting started (Marketplace Droplet)](../marketplace/getting-started.md)
 - [Vendor listing copy](../marketplace/listing.md)
+- [Packer / private snapshot / release tags](../../packaging/digitalocean/README.md)
 - [Terms](terms.md) · [Privacy](privacy.md) · [License (MIT)](../../LICENSE)
 
 ## Support
