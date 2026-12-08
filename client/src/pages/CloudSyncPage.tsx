@@ -64,6 +64,7 @@ import {
 } from "@/lib/cloudSyncPlanes";
 import {
   DURABILITY_LIMITATION_ROWS,
+  OPEN_WORK_CLOUD_BACKUP_LABEL,
   SURVIVE_REDEPLOY_OFF_SUMMARY,
 } from "@shared/durability-limitations";
 import { useToast } from "@/hooks/use-toast";
@@ -605,8 +606,7 @@ function SurvivePlaneDrill({
       setLimitationsOpen(true);
       toast({
         title: "Cloud storage required",
-        description:
-          "Survive redeploys needs a GCS bucket and MCP_TOKEN_ENCRYPTION_KEY before it can turn on. See the limitations below.",
+        description: `${OPEN_WORK_CLOUD_BACKUP_LABEL} needs a GCS bucket and MCP_TOKEN_ENCRYPTION_KEY before it can turn on. See the limitations below.`,
         variant: "destructive",
       });
       return;
@@ -622,7 +622,7 @@ function SurvivePlaneDrill({
       if (!res.ok) {
         setLimitationsOpen(true);
         toast({
-          title: "Could not update Survive redeploys",
+          title: `Could not update ${OPEN_WORK_CLOUD_BACKUP_LABEL}`,
           description: typeof body.error === "string" ? body.error : "Check cloud configuration.",
           variant: "destructive",
         });
@@ -630,9 +630,9 @@ function SurvivePlaneDrill({
       }
       await queryClient.invalidateQueries({ queryKey: ["/api/admin/durability"] });
       toast({
-        title: next ? "Survive redeploys on" : "Survive redeploys off",
+        title: next ? `${OPEN_WORK_CLOUD_BACKUP_LABEL}: on` : `${OPEN_WORK_CLOUD_BACKUP_LABEL}: off`,
         description: next
-          ? "Open proposals, lead recovery, staff sessions, and MCP OAuth will sync to the cloud."
+          ? "Open proposals, lead recovery, staff sessions, and MCP login will sync to the cloud — so they come back after a new VPS or wiped disk."
           : "Those items only live on this machine until you turn it back on.",
       });
     } finally {
@@ -645,7 +645,7 @@ function SurvivePlaneDrill({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground max-w-xl">
           {enabled
-            ? "Open proposals, undelivered lead recovery, staff sessions, and MCP OAuth sync to encrypted cloud storage."
+            ? "Open proposals, undelivered lead recovery, staff sessions, and MCP login sync to encrypted cloud storage — so they come back after a new VPS or wiped disk."
             : SURVIVE_REDEPLOY_OFF_SUMMARY}
         </p>
         <div className="flex items-center gap-2 shrink-0">
@@ -714,11 +714,11 @@ function SurvivePlaneDrill({
       <Dialog open={limitationsOpen} onOpenChange={setLimitationsOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="dialog-survive-limitations">
           <DialogHeader>
-            <DialogTitle>Survive redeploys — limitations</DialogTitle>
+            <DialogTitle>{OPEN_WORK_CLOUD_BACKUP_LABEL} — limitations</DialogTitle>
             <DialogDescription>
               {!gcsReady && enabled === false
                 ? "Turn this on only after cloud storage and the encryption key are configured."
-                : "Compare only on this machine vs also in cloud. Risk is a new server or empty disk — not every code deploy."}
+                : "Compare only on this machine vs also in cloud. Benefit when on: open work survives a new VPS or empty disk — not required for a normal code update that keeps this disk."}
             </DialogDescription>
           </DialogHeader>
           <Table>

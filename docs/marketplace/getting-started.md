@@ -36,9 +36,23 @@ Connect GitHub from staff sync tools so pages commit to a content repo you own. 
 
 The image ships Cloudflare **test** Turnstile keys so the process can start. Replace `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `/opt/caxton/.env` with your real keys before relying on lead forms, then `sudo systemctl restart caxton`.
 
-## Survive redeploys
+## Backup open work to cloud
 
-Off by default. Turn on **Survive redeploys** in Cloud Sync before moving to a wiped or ephemeral host. Normal updates that keep the data disk do not require it.
+Off by default. Turn on **Backup open work to cloud** in Cloud Sync before a new VPS, wipe, or ephemeral host so open proposals, lead retries, staff sessions, and MCP login come back. Normal updates that keep the data disk do not require it.
+
+## Update Caxton (engine)
+
+Content publish (pages in Git) is separate from engine updates.
+
+1. Sign in as a steward (admin / platform steward).
+2. Open **Settings → Server**.
+3. The **Update Caxton** card shows running vs latest. Confirm when an update is available.
+
+The Droplet downloads a **fully prebuilt** release from GitHub (no `npm` build on the server), swaps `/opt/caxton/current`, restarts, and rolls back if health fails. Unpushed content is flushed first; sync conflicts block the update. Visitors keep the current site until a brief restart.
+
+If the card says rebuild from a new snapshot, this Droplet used an older flat layout — create a Droplet from a current Packer image to enable updates. If check fails, the button stays disabled; retry later.
+
+Do **not** use GitHub Actions “Deploy to VPS” for Marketplace Droplets — that path is for the Actions-based VPS tree.
 
 ## Support
 

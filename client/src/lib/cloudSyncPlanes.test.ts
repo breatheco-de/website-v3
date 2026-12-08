@@ -76,6 +76,7 @@ describe("cloudSyncPlanes", () => {
       summary: null,
       gcs_ready: true,
     });
+    expect(plane.title).toBe("Backup open work to cloud");
     expect(plane.status).toBe("off");
     expect(plane.needsAttention).toBe(true);
   });

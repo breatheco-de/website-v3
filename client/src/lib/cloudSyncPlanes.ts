@@ -7,6 +7,7 @@ import type {
   SyncInventoryRow,
   SyncInventoryStatus,
 } from "@/hooks/useGcsSyncStatus";
+import { OPEN_WORK_CLOUD_BACKUP_LABEL } from "@shared/durability-limitations";
 
 export type PlaneId = "connection" | "media" | "sidecars" | "platform" | "survive";
 
@@ -412,9 +413,9 @@ export function computePlatformPlane(
 }
 
 export function computeSurvivePlane(durability: DurabilityPlaneInput): CloudSyncPlane {
-  const title = "Survive redeploys";
+  const title = OPEN_WORK_CLOUD_BACKUP_LABEL;
   const blurb =
-    "Optional cloud backup for open proposals, lead retries, staff sessions, and MCP login.";
+    "Keeps open proposals, lead retries, staff sessions, and MCP login safe if you replace this VPS or wipe the disk.";
 
   if (!durability) {
     return {
@@ -422,7 +423,7 @@ export function computeSurvivePlane(durability: DurabilityPlaneInput): CloudSync
       title,
       blurb,
       status: "catching_up",
-      summary: "Loading Survive redeploys…",
+      summary: "Loading open-work backup…",
       needsAttention: false,
     };
   }
@@ -434,7 +435,7 @@ export function computeSurvivePlane(durability: DurabilityPlaneInput): CloudSync
       blurb,
       status: "off",
       summary:
-        "Off (default). Open work only lives on this machine — turn on before a wipe or ephemeral host.",
+        "Off (default). Those items only live on this machine — turn on before a new VPS, wipe, or ephemeral host.",
       needsAttention: true,
     };
   }
@@ -479,7 +480,8 @@ export function computeSurvivePlane(durability: DurabilityPlaneInput): CloudSync
     title,
     blurb,
     status: "ok",
-    summary: "Open work is also stored encrypted in the cloud.",
+    summary:
+      "On — open proposals, lead retries, sessions, and MCP login are encrypted in the cloud for a new VPS or wiped disk.",
     needsAttention: false,
   };
 }

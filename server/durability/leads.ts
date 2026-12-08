@@ -1,5 +1,5 @@
 /**
- * Undelivered lead outbox hot snapshot for Survive redeploys (includes payload_enc).
+ * Undelivered lead outbox hot snapshot for Backup open work to cloud (includes payload_enc).
  */
 
 import { durabilityLeadsHotKey } from "@shared/gcsKeys";

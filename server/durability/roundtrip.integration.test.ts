@@ -1,5 +1,5 @@
 /**
- * Prove Survive redeploys round-trips without a real GCS bucket:
+ * Prove Backup open work to cloud round-trips without a real GCS bucket:
  * local write → encrypted blob store → wipe local DB → hydrate → data returns.
  */
 import fs from "fs";
@@ -148,7 +148,7 @@ async function enableSurvive(): Promise<void> {
   setSurviveRedeploys(true);
 }
 
-describe("Survive redeploys round-trip (fake GCS)", () => {
+describe("Backup open work to cloud round-trip (fake GCS)", () => {
   beforeEach(async () => {
     gcsMemory.clear();
     resetPipelineDbCache();

@@ -39,12 +39,45 @@ Packer creates a Droplet, installs Caxton, runs DO `cleanup` + `img_check`, then
 3. Listing copy: [docs/marketplace/listing.md](../../docs/marketplace/listing.md)
 4. Deploy link (after publish): `https://marketplace.digitalocean.com/apps/caxton?action=deploy`
 
+## Layout (atomic)
+
+```text
+/opt/caxton/
+  current -> releases/<version>/
+  releases/<version>/     # prebuilt app (dist, node_modules, …)
+  .env, data/, sites.yml, site_*/   # durable (not inside a release)
+  marketplace/            # setup-domain, apply-caxton-update, …
+```
+
+systemd `WorkingDirectory` / `ExecStart` use `/opt/caxton/current/...`. Flat early images without `current` cannot use in-app Update — rebuild from a new snapshot.
+
+## Engine updates (confirm-to-update)
+
+Stewards only (`user_admin` / platform steward). Settings → **Server** → **Update Caxton**:
+
+1. Polls public GitHub Releases (`CAXTON_UPDATE_REPO`, default `breatheco-de/website-v3`) for tag `caxton-vX.Y.Z`.
+2. Steward confirms; staff/agent writes pause; unpushed content is flushed (conflicts **block** — no emergency skip).
+3. Downloads fully prebuilt `caxton-release-X.Y.Z.tgz` (+ checksum), unpacks into `releases/<ver>/`, flips `current`, restarts, health-checks, rolls back on failure, prunes older than previous.
+
+Public HTML keeps the old process until the restart blip. Pages stay in Git; this is not a content publish. No silent auto-updates.
+
+### Publishing a prebuilt release
+
+```bash
+# Bump package.json version first — CI fails if tag ≠ package.json
+# From app repo root — or push tag caxton-vX.Y.Z (workflow .github/workflows/caxton-release.yml)
+packaging/digitalocean/scripts/build-prebuilt-release.sh 1.2.3
+# Attach packaging/digitalocean/dist/caxton-release-1.2.3.tgz (+ .sha256) to GitHub Release caxton-v1.2.3
+```
+
+Packer image builds may still use `./scripts/build-release-tarball.sh` (source tree → npm ci/build on the build Droplet). Prefer a prebuilt tarball for faster Packer runs when available.
+
 ## What is in the image vs after create
 
 | In snapshot | First boot / first admin |
 |---|---|
 | Ubuntu 24.04, Node 24, nginx, ufw | `SITE_URL`, `SESSION_SECRET`, `MCP_SERVER_SECRET` |
-| Built Caxton under `/opt/caxton` | Turnstile test keys (replace for real leads) |
+| Atomic Caxton under `/opt/caxton/releases/…` + `current` | Turnstile test keys (replace for real leads) |
 | Starter `sites.yml` + `site_caxton-starter` | Domain TLS via `setup-domain.sh` |
 | Bootstrap open (no seal) | First-admin seal in the staff UI |
 

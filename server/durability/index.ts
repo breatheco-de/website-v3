@@ -1,5 +1,5 @@
 /**
- * Survive redeploys durability plane — boot hydrate + mutate hooks.
+ * Backup open work to cloud (durability plane) — boot hydrate + mutate hooks.
  */
 
 import { getSiteContextMap } from "../site-manager";
@@ -66,7 +66,7 @@ export async function bootDurabilityPlane(): Promise<void> {
   if (!isSurviveRedeploysActive()) {
     resetDurabilityGatesForModeOff();
     markPlatformDurabilityHydrated();
-    log.info("Survive redeploys off — local-only durability");
+    log.info("Backup open work to cloud off — local-only durability");
     return;
   }
 

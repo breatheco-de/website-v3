@@ -32,7 +32,7 @@ let bucketName: string = "";
 let encryptionKey: Buffer | null = null;
 let _ready = false;
 
-/** Survive redeploys opt-in (same file as server/durability/config.ts). */
+/** Backup open work to cloud opt-in (same file as server/durability/config.ts). */
 function isSurviveRedeploysEnabled(): boolean {
   try {
     const p = path.join(process.cwd(), "data", "durability-config.json");

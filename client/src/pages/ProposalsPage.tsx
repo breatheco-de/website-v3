@@ -1062,7 +1062,7 @@ export function ProposalListPanel() {
           description:
             typeof body.error === "string"
               ? body.error
-              : "Turn on Survive redeploys in Cloud Sync first.",
+              : "Turn on Backup open work to cloud in Cloud Sync first.",
           variant: "destructive",
         });
         return;
@@ -1410,7 +1410,7 @@ export function ProposalListPanel() {
           <AlertDialogHeader>
             <AlertDialogTitle>Load older closed proposals?</AlertDialogTitle>
             <AlertDialogDescription>
-              Pick a month from cloud archives (Survive redeploys). Rows are browse-only history —
+              Pick a month from cloud archives (Backup open work to cloud). Rows are browse-only history —
               they do not change live pages. Existing local proposals are skipped.
             </AlertDialogDescription>
           </AlertDialogHeader>

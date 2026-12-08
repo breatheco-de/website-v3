@@ -182,7 +182,7 @@ export function userStoreReadKeys(): string[] {
   ];
 }
 
-/** Encrypted durability blobs (Survive redeploys) — not plain sync JSON. */
+/** Encrypted durability blobs (Backup open work to cloud) — not plain sync JSON. */
 export function durabilityProposalsHotKey(site: string): string {
   return `durability/proposals/${site}/hot.enc`;
 }

@@ -1,5 +1,5 @@
 /**
- * Hydrate gate when Survive redeploys is on.
+ * Hydrate gate when Backup open work to cloud is on.
  */
 
 import {

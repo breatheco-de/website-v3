@@ -159,9 +159,9 @@ function collectMcpAuthAlerts(isProduction: boolean): SystemAlert[] {
       id: "mcp_auth_key_missing",
       severity: "critical",
       code: "mcp_auth_key_missing",
-      title: "MCP OAuth will not survive redeploys",
+      title: "MCP login will not survive a new VPS",
       message:
-        "GCS_BUCKET_NAME is set but MCP_TOKEN_ENCRYPTION_KEY is missing. MCP auth blobs are not written to GCS. See docs/runbooks/mcp-oauth-persistence.md.",
+        "GCS_BUCKET_NAME is set but MCP_TOKEN_ENCRYPTION_KEY is missing. MCP auth blobs are not written to GCS (needed for Backup open work to cloud). See docs/runbooks/mcp-oauth-persistence.md.",
       actionHref,
       actionLabel,
     });

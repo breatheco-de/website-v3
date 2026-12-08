@@ -5,6 +5,18 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-08"
+    summary: "Staff label rename: Backup open work to cloud (was Survive redeploys)"
+    agent_impact:
+      - "Cloud Sync / docs / restore_proposal_history description now say Backup open work to cloud — same opt-in GCS durability for open proposals, lead recovery, sessions, MCP login."
+      - "Benefit framing: survives a new VPS / wiped disk / ephemeral host; not required for a normal code update that keeps the data disk. Internal config key surviveRedeploys unchanged."
+      - "Stress: skip (copy-only)."
+    tools_changed: false
+    paths:
+      - shared/durability-limitations.ts
+      - client/src/lib/cloudSyncPlanes.ts
+      - mcp-server/tools/proposals.ts
+      - docs/runbooks/survive-redeploys.md
   - date: "2026-12-07"
     summary: "Survive redeploys — restore_proposal_history for older closed proposals"
     agent_impact:

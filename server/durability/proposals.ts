@@ -1,5 +1,5 @@
 /**
- * Proposal hot (60d + open) + monthly cold archives for Survive redeploys.
+ * Proposal hot (60d + open) + monthly cold archives for Backup open work to cloud.
  */
 
 import {
@@ -167,7 +167,9 @@ export async function restoreProposalHistoryMonth(
     throw new Error("year_month must be YYYY-MM");
   }
   if (!isSurviveRedeploysActive()) {
-    throw new Error("Survive redeploys is off — turn it on in Cloud Sync to load older history.");
+    throw new Error(
+      "Backup open work to cloud is off — turn it on in Cloud Sync to load older history.",
+    );
   }
   const key = durabilityProposalsArchiveKey(site, yearMonth);
   const raw = await encryptedGcsReadKey(key);

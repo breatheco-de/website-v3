@@ -1,6 +1,6 @@
 /**
- * Staff/agent-facing copy: what survives a new server or empty disk with Survive redeploys on vs off.
- * Keep plain English — shown on Cloud Sync and in gated errors.
+ * Staff/agent-facing copy: what survives a new server or empty disk when
+ * "Backup open work to cloud" is on vs off.
  *
  * Framing: a normal code deploy that keeps this server's data is fine either way.
  * Risk is machine replaced, disk wiped, or ephemeral host — not every redeploy.
@@ -11,6 +11,9 @@ export type DurabilityLimitationRow = {
   without_cloud: string;
   with_cloud: string;
 };
+
+/** Staff-facing feature name (Cloud Sync card, toasts, docs). */
+export const OPEN_WORK_CLOUD_BACKUP_LABEL = "Backup open work to cloud";
 
 export const DURABILITY_LIMITATION_ROWS: DurabilityLimitationRow[] = [
   {
@@ -46,7 +49,7 @@ export const DURABILITY_LIMITATION_ROWS: DurabilityLimitationRow[] = [
 ];
 
 export const SURVIVE_REDEPLOY_OFF_SUMMARY =
-  "Survive redeploys is off. Open proposals, undelivered lead recovery, staff sessions, and MCP OAuth only live on this machine. A normal code deploy is fine if this server keeps its data. Turn this on when the machine is replaced, the disk is wiped, or the host is ephemeral.";
+  `${OPEN_WORK_CLOUD_BACKUP_LABEL} is off. Open proposals, undelivered lead recovery, staff sessions, and MCP login only live on this machine. Benefit when on: those items come back after a new VPS, wiped disk, or ephemeral host. A normal update that keeps this server's data does not need it.`;
 
 export const SURVIVE_REDEPLOY_BACKUP_BEHIND_SUMMARY =
   "Cloud backup is behind. If this machine is replaced or the disk is emptied before catch-up, the latest proposals or undelivered lead retries on this machine can be lost.";

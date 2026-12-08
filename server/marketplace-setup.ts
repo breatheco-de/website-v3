@@ -48,7 +48,7 @@ function setupHtml(siteUrl: string): string {
       </ol>
       <p><a href="/en">View starter page</a> · Site URL: <code>${safe}</code></p>
     </div>
-    <p class="muted">DigitalOcean does not support Caxton. Support: GitHub issues for the Caxton repository. Advanced details (env paths, Survive redeploys) are in the staff bubble under Read more.</p>
+    <p class="muted">DigitalOcean does not support Caxton. Support: GitHub issues for the Caxton repository. Advanced details (env paths, Backup open work to cloud) are in the staff bubble under Read more.</p>
   </main>
 </body>
 </html>`;

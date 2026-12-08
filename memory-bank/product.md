@@ -70,7 +70,7 @@ High-stakes conversations this product rehearses: “Can we ship this landing wi
 
 ## 8. Success
 
-Qualitative for now: beachhead owner gets a live site, in-page edits, at least one agent path, and at least one connected source of truth (e.g. Search Console or GA4) without writing a briefing doc. Package page and README speak this persona first—not five equal audiences. **Install path:** DigitalOcean Marketplace 1-Click (Packer image under `packaging/digitalocean/`; private snapshot test before Vendor Portal; Deploy link `?action=deploy`). Metrics stubs: time-to-first-publish, % installs with an integration connected, agent sessions that land a valid proposal/commit.
+Qualitative for now: beachhead owner gets a live site, in-page edits, at least one agent path, and at least one connected source of truth (e.g. Search Console or GA4) without writing a briefing doc. Package page and README speak this persona first—not five equal audiences. **Install path:** DigitalOcean Marketplace 1-Click (Packer image under `packaging/digitalocean/`; private snapshot test before Vendor Portal; Deploy link `?action=deploy`). **Engine updates on beachhead Droplets:** steward confirms **Update Caxton** in Settings → Server (prebuilt GitHub Release, atomic swap)—never silent auto-update; content stays in Git and is not the update channel. Metrics stubs: time-to-first-publish, % installs with an integration connected, agent sessions that land a valid proposal/commit.
 
 ---
 

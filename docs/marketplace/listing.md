@@ -22,7 +22,7 @@ Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing o
 - DigitalOcean does not support Caxton software.
 - Updating the Droplet image is separate from publishing page content (content sync is GitHub).
 - Turnstile uses Cloudflare test keys until you add your own.
-- Survive redeploys (optional cloud durability) is off by default.
+- Backup open work to cloud (optional durability for open proposals, sessions, MCP login) is off by default.
 
 ## Software included (examples)
 

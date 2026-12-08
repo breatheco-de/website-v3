@@ -264,8 +264,9 @@ export function FirstAdminSetupPanel(props: FirstAdminSetupPanelProps) {
             <span className="font-mono">/opt/caxton/marketplace/setup-domain.sh</span>.
           </p>
           <p>
-            Survive redeploys (Cloud Sync) is off by default — turn it on before moving to a wiped
-            or ephemeral host. A wiped empty machine is a reinstall, not a bypass.
+            Backup open work to cloud (Cloud Sync) is off by default — turn it on before a new VPS,
+            wipe, or ephemeral host so open proposals, sessions, and MCP login come back. A wiped
+            empty machine is a reinstall, not a bypass.
           </p>
           <p>Single-server installs only.</p>
         </CollapsibleContent>

@@ -670,7 +670,7 @@ export function registerAdminRoutes(app: Express): void {
     } catch (error) {
       const { getDurabilityStatus } = await import("../durability");
       res.status(400).json({
-        error: error instanceof Error ? error.message : "Could not update Survive redeploys",
+        error: error instanceof Error ? error.message : "Could not update Backup open work to cloud",
         status: getDurabilityStatus(),
       });
     }
@@ -688,7 +688,7 @@ export function registerAdminRoutes(app: Express): void {
       await import("../durability");
     if (!isSurviveRedeploysActive()) {
       res.status(400).json({
-        error: "Survive redeploys is off",
+        error: "Backup open work to cloud is off",
         status: getDurabilityStatus(site),
       });
       return;
@@ -1614,6 +1614,92 @@ export function registerAdminRoutes(app: Express): void {
     setTimeout(() => {
       triggerGracefulShutdown("ADMIN_HARD_RESTART");
     }, 250);
+  });
+
+  // ─── Caxton in-Droplet engine update (Marketplace / private Packer) ────────
+  async function requireCaxtonUpdateSteward(req: Request, res: Response) {
+    const auth = await requireStaffSession(req, res);
+    if (!auth.authorized) return auth;
+    const isDevelopment = process.env.NODE_ENV !== "production";
+    const enforceCapsInDev = process.env.ENFORCE_CAPS_IN_DEV === "1";
+    if (isDevelopment && !enforceCapsInDev) return auth;
+    const username = auth.username;
+    if (!username) {
+      res.status(403).json({ error: "Only stewards can update Caxton." });
+      return { ...auth, authorized: false as const };
+    }
+    const roles = userStore.getUserRoles(username);
+    if (!roles.includes("user_admin") && !roles.includes("platform_steward")) {
+      res.status(403).json({ error: "Only stewards can update Caxton." });
+      return { ...auth, authorized: false as const };
+    }
+    return auth;
+  }
+
+  api.get(app, "/api/admin/server/caxton-update", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireCaxtonUpdateSteward(req, res);
+    if (!auth.authorized) return;
+    const { refreshLatestReleaseCheck, readUpdateState, isMarketplaceInstall } =
+      await import("../caxton-update");
+    if (!isMarketplaceInstall()) {
+      res.json({
+        marketplace: false,
+        layoutSupported: false,
+        runningVersion: null,
+        latestVersion: null,
+        updateAvailable: false,
+        checkError: null,
+        lastCheckedAt: null,
+        state: readUpdateState(),
+        rebuildSnapshotMessage: null,
+      });
+      return;
+    }
+    const { layout: layoutAfter, state } = await refreshLatestReleaseCheck();
+    const updateAvailable = Boolean(
+      layoutAfter.layoutSupported &&
+        state.latestVersion &&
+        !state.lastCheckError &&
+        state.latestVersion !== layoutAfter.runningVersion,
+    );
+    res.json({
+      marketplace: true,
+      layoutSupported: layoutAfter.layoutSupported,
+      runningVersion: layoutAfter.runningVersion,
+      previousVersion: layoutAfter.previousVersion,
+      latestVersion: state.latestVersion,
+      latestHtmlUrl: state.latestHtmlUrl,
+      updateAvailable,
+      checkError: state.lastCheckError,
+      lastCheckedAt: state.lastCheckedAt,
+      state,
+      rebuildSnapshotMessage: layoutAfter.layoutSupported
+        ? null
+        : "Rebuild from a new snapshot to enable updates. This install uses the old flat layout.",
+    });
+  });
+
+  api.get(app, "/api/admin/server/caxton-update/status", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireCaxtonUpdateSteward(req, res);
+    if (!auth.authorized) return;
+    const { readUpdateState, inspectCaxtonLayout } = await import("../caxton-update");
+    res.json({ state: readUpdateState(), layout: inspectCaxtonLayout() });
+  });
+
+  api.post(app, "/api/admin/server/caxton-update", { rate: "staffWrite" }, async (req, res) => {
+    const auth = await requireCaxtonUpdateSteward(req, res);
+    if (!auth.authorized) return;
+    const { startCaxtonUpdateJob } = await import("../caxton-update");
+    const target =
+      typeof req.body?.version === "string" && req.body.version.trim()
+        ? req.body.version.trim()
+        : null;
+    const result = await startCaxtonUpdateJob({ targetVersion: target, author: auth.username });
+    if (!result.ok) {
+      res.status(result.status ?? 400).json({ ok: false, error: result.error });
+      return;
+    }
+    res.status(202).json({ ok: true, message: "Update started" });
   });
   // ──────────────────────────────────────────────────────────────────────────
 

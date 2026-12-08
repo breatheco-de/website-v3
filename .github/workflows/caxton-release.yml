@@ -1,0 +1,60 @@
+# Build and publish a fully prebuilt Caxton release tarball on tag caxton-vX.Y.Z.
+# Droplets download this asset for in-app Update (no npm ci/build on the Droplet).
+name: Caxton prebuilt release
+
+on:
+  push:
+    tags:
+      - "caxton-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Resolve version from tag
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#caxton-v}"
+          VERSION="${VERSION#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "${VERSION}" != "${PKG_VERSION}" ]]; then
+            echo "::error::Tag version (${VERSION}) does not match package.json (${PKG_VERSION}). Bump package.json in the same commit before tagging caxton-v${PKG_VERSION}."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building caxton-release-${VERSION}.tgz (matches package.json)"
+
+      - name: Build prebuilt tarball
+        env:
+          CAXTON_VERSION: ${{ steps.ver.outputs.version }}
+        run: packaging/digitalocean/scripts/build-prebuilt-release.sh "${CAXTON_VERSION}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Caxton ${{ steps.ver.outputs.version }}
+          body: |
+            Fully prebuilt Caxton engine for Marketplace / private Droplet updates.
+
+            Assets:
+            - `caxton-release-${{ steps.ver.outputs.version }}.tgz` — dist + production node_modules
+            - `caxton-release-${{ steps.ver.outputs.version }}.tgz.sha256` — checksum
+
+            On a Droplet with the atomic layout, stewards confirm **Update Caxton** in Settings → Server.
+          files: |
+            packaging/digitalocean/dist/caxton-release-${{ steps.ver.outputs.version }}.tgz
+            packaging/digitalocean/dist/caxton-release-${{ steps.ver.outputs.version }}.tgz.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -32,5 +32,7 @@ Run this **before** submitting a snapshot to the DigitalOcean Vendor Portal. Ful
 
 - [ ] `setup-domain.sh` with a test domain obtains TLS and updates `SITE_URL`
 - [ ] Soft reload / restart still serves `/en`
+- [ ] `/opt/caxton/current` is a symlink into `releases/<ver>/`
+- [ ] Settings → Server → **Update Caxton** card appears for stewards (flat layout shows rebuild message instead of Update)
 
 When all required boxes pass, submit the snapshot in Vendor Portal and use [listing.md](listing.md) for copy.

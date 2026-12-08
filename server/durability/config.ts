@@ -1,5 +1,5 @@
 /**
- * Survive redeploys master switch — local JSON under data/ (works before GCS).
+ * Backup open work to cloud (staff label) — master switch; local JSON under data/ (works before GCS).
  * Optional mirror to GCS when encrypted store is available.
  */
 
@@ -76,7 +76,7 @@ function notify(cfg: DurabilityConfig): void {
 export function setSurviveRedeploys(enabled: boolean): DurabilityConfig {
   if (enabled && !isEncryptedGcsAvailable()) {
     throw new Error(
-      "Survive redeploys needs a GCS bucket and MCP_TOKEN_ENCRYPTION_KEY (64 hex chars) before it can turn on.",
+      "Backup open work to cloud needs a GCS bucket and MCP_TOKEN_ENCRYPTION_KEY (64 hex chars) before it can turn on.",
     );
   }
   const cfg: DurabilityConfig = {

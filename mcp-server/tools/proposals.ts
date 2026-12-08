@@ -3519,7 +3519,7 @@ export function registerProposalTools(
 
   mcp.tool(
     "restore_proposal_history",
-    "Load one month of older closed proposals from cloud archives (Survive redeploys). " +
+    "Load one month of older closed proposals from cloud archives (Backup open work to cloud). " +
       "Browse-only: does not change live pages; revise/apply stay refused. " +
       "Requires confirm_restore_proposal_history: true. Skip ids that already exist locally. " +
       "Needs content_view, proposals_create, or proposals_review. Stress: skip (confirm-gated).",

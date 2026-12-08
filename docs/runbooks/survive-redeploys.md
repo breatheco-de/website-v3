@@ -1,13 +1,13 @@
-# Runbook: Survive redeploys (optional durability)
+# Runbook: Backup open work to cloud (optional durability)
 
-Optional cloud sync so **open proposals**, **undelivered lead recovery**, **staff sessions**, and **MCP OAuth** survive a **new server, wiped disk, or ephemeral host**. **Off by default** (zero setup).
+Optional cloud sync so **open proposals**, **undelivered lead recovery**, **staff sessions**, and **MCP login** come back after a **new VPS, wiped disk, or ephemeral host**. Staff label in Cloud Sync: **Backup open work to cloud**. **Off by default** (zero setup).
 
-A **normal code deploy** that keeps this server’s data disk is fine with Survive off — those items stay on the machine. Turning Survive on matters when local disk does **not** come back.
+A **normal code update** that keeps this server’s data disk is fine with this off — those items stay on the machine. Turn it on when local disk does **not** come back.
 
 ## Enable
 
 1. Configure GCS (`GCS_BUCKET_NAME` / `sites.yml` `bucket_name`) and `MCP_TOKEN_ENCRYPTION_KEY` (64 hex).
-2. Cloud Sync → **Survive redeploys** → On.
+2. Cloud Sync → **Backup open work to cloud** → On.
 3. Test connection; confirm `mcp-auth/` and (after use) `durability/` samples.
 
 Without the switch, the CMS still works locally. After a wipe, ephemeral host, or new machine: re-login, re-OAuth, and open proposals / lead retry copies on that box are lost. The limitations table on Cloud Sync (and gated errors) spells this out.

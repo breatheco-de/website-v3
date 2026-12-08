@@ -33,7 +33,7 @@ Bold choices: write-and-return agent swarm with outbox coalesce/leases; 1 person
 
 - **Schema-driven content** — Zod + `schema.yml`; section wrapper owns spacing/background.
 - **Fail-closed mutates** — capability gates, propose/approve paths, confirm envelopes for blast radius.
-- **Dual-plane durability** — ephemeral release disk; content Git + GCS as durable planes.
+- **Dual-plane durability** — ephemeral release disk; content Git + GCS as durable planes. Opt-in **Backup open work to cloud** syncs open proposals / sessions / MCP login for new VPS or wiped disk (not needed for normal updates that keep the data disk).
 - **Ports for integrations** — GA4, GTM, Ads, Search Console, and peers as configured sources of truth for staff and agents—not one-off briefing docs.
 
 ---

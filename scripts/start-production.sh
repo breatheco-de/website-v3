@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
 # Production entrypoint: pm2-runtime supervises web + MCP + Sidequest + Qdrant.
-# systemd: website.service ExecStart=…/scripts/start-production.sh
+# systemd: website.service / caxton.service ExecStart=…/scripts/start-production.sh
+#
+# PACKAGE_ROOT = engine tree (dist, ecosystem) — defaults to this script's parent.
+# PROJECT_ROOT = durable site data (data, .cache, .local) — WEBLIFY_PROJECT_ROOT or PACKAGE_ROOT.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+PACKAGE_ROOT="${WEBLIFY_PACKAGE_ROOT:-}"
+if [[ -z "${PACKAGE_ROOT}" ]]; then
+  PACKAGE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+fi
+PACKAGE_ROOT="$(cd "${PACKAGE_ROOT}" && pwd)"
+PROJECT_ROOT="${WEBLIFY_PROJECT_ROOT:-${PACKAGE_ROOT}}"
+PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd)"
+
+export WEBLIFY_PACKAGE_ROOT="${PACKAGE_ROOT}"
+export WEBLIFY_PROJECT_ROOT="${PROJECT_ROOT}"
+
+cd "${PACKAGE_ROOT}"
 
 export NODE_ENV="${NODE_ENV:-production}"
 
@@ -34,13 +47,13 @@ if [[ ! -f ecosystem.config.cjs ]]; then
   exit 1
 fi
 
-# ── Qdrant binary (best-effort download; pm2 starts it if present) ───────────
-QDRANT_BIN="${ROOT}/.local/bin/qdrant"
+# Durable dirs live on PROJECT_ROOT (Marketplace: /opt/caxton)
+QDRANT_BIN="${PROJECT_ROOT}/.local/bin/qdrant"
 QDRANT_VERSION="v1.13.4"
-STORAGE_DIR="${ROOT}/.cache/qdrant-storage"
-MODEL_CACHE_DIR="${ROOT}/.cache/xenova-models"
+STORAGE_DIR="${PROJECT_ROOT}/.cache/qdrant-storage"
+MODEL_CACHE_DIR="${PROJECT_ROOT}/.cache/xenova-models"
 
-mkdir -p "${ROOT}/.local/bin" "${STORAGE_DIR}" "${MODEL_CACHE_DIR}" "${ROOT}/data"
+mkdir -p "${PROJECT_ROOT}/.local/bin" "${STORAGE_DIR}" "${MODEL_CACHE_DIR}" "${PROJECT_ROOT}/data"
 
 if [[ ! -f "${QDRANT_BIN}" ]]; then
   echo "[start] Downloading Qdrant ${QDRANT_VERSION}..."
@@ -60,8 +73,8 @@ else
   echo "[start] dist/mcp-server.js not found — pm2 will skip mcp" >&2
 fi
 
-export PM2_HOME="${PM2_HOME:-$ROOT/data/.pm2}"
+export PM2_HOME="${PM2_HOME:-$PROJECT_ROOT/data/.pm2}"
 mkdir -p "${PM2_HOME}"
 
-echo "[start] Starting pm2-runtime (web + sidequest + optional mcp/qdrant)"
+echo "[start] Starting pm2-runtime (web + sidequest + optional mcp/qdrant) package=${PACKAGE_ROOT} project=${PROJECT_ROOT}"
 exec npx pm2-runtime start ecosystem.config.cjs

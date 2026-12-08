@@ -4,14 +4,15 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/caxton
+WorkingDirectory=/opt/caxton/current
 EnvironmentFile=/opt/caxton/.env
 Environment=NODE_ENV=production
-ExecStart=/opt/caxton/scripts/start-production.sh
+Environment=WEBLIFY_PROJECT_ROOT=/opt/caxton
+Environment=WEBLIFY_PACKAGE_ROOT=/opt/caxton/current
+ExecStart=/opt/caxton/current/scripts/start-production.sh
 Restart=always
 RestartSec=5
 TimeoutStopSec=60
-# Leave headroom on small Droplets
 MemoryMax=3G
 UMask=0002
 

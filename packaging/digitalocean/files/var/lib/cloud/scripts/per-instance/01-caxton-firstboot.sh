@@ -35,10 +35,17 @@ MCP_SERVER_SECRET=${MCP_SERVER_SECRET}
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 CAXTON_MARKETPLACE=1
+WEBLIFY_PROJECT_ROOT=${CAXTON_HOME}
+WEBLIFY_PACKAGE_ROOT=${CAXTON_HOME}/current
+CAXTON_UPDATE_REPO=breatheco-de/website-v3
 EOF
 chmod 600 "${ENV_FILE}"
 
-mkdir -p "${CAXTON_HOME}/data" "${CAXTON_HOME}/.local"
+mkdir -p "${CAXTON_HOME}/data" "${CAXTON_HOME}/.local" "${CAXTON_HOME}/.cache"
+# Ensure current symlink exists (atomic Packer layout)
+if [[ ! -e "${CAXTON_HOME}/current" ]]; then
+  echo "[caxton-firstboot] WARNING: ${CAXTON_HOME}/current missing — flat install; in-app Update disabled"
+fi
 
 systemctl daemon-reload
 systemctl enable caxton.service
