@@ -33,16 +33,36 @@ export function validateCallToActionSemantics(
   }
 
   const obj = value as Record<string, unknown>;
+
+  // Promotion-shaped CTAs (button URLs) skip form conversion_name requirements.
+  const buttons = obj.cta_buttons;
+  const isPromotion =
+    Array.isArray(buttons) &&
+    buttons.some((b) => {
+      if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+      const o = b as Record<string, unknown>;
+      return (
+        typeof o.url === "string" &&
+        !!o.url.trim() &&
+        typeof o.text === "string" &&
+        !!o.text.trim()
+      );
+    });
+
   const conversionName = obj.conversion_name;
-  if (typeof conversionName !== "string" || !conversionName.trim()) {
-    return { ok: false, error: "call_to_action.conversion_name is required" };
+  if (!isPromotion) {
+    if (typeof conversionName !== "string" || !conversionName.trim()) {
+      return { ok: false, error: "call_to_action.conversion_name is required" };
+    }
   }
-  const name = conversionName.trim();
-  if (opts.conversionNames.length > 0 && !opts.conversionNames.includes(name)) {
-    return {
-      ok: false,
-      error: `call_to_action.conversion_name "${name}" is not valid. Valid values: ${opts.conversionNames.join(", ")}. Call explain_site topic component-behaviors.`,
-    };
+  if (typeof conversionName === "string" && conversionName.trim()) {
+    const name = conversionName.trim();
+    if (opts.conversionNames.length > 0 && !opts.conversionNames.includes(name)) {
+      return {
+        ok: false,
+        error: `call_to_action.conversion_name "${name}" is not valid. Valid values: ${opts.conversionNames.join(", ")}. Call explain_site topic component-behaviors.`,
+      };
+    }
   }
 
   const tagsRaw = obj.tags;

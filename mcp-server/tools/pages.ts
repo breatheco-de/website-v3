@@ -182,6 +182,12 @@ import {
   prepareArticleAddStamp,
 } from "../lib/article-hints.js";
 import {
+  articleLayoutModeRequiredResult,
+  isFirstArticleOnSharedTemplate,
+  parseArticleLayoutMode,
+} from "../lib/article-layout-mode-gate.js";
+import { applySplitReadingLayoutRecipe } from "../../server/split-reading-layout-recipe.js";
+import {
   hintsAfterAddModal,
   hintsAfterReplaceModals,
 } from "../lib/modal-hints.js";
@@ -7769,6 +7775,9 @@ const ghWarning = githubCommitWarning(commitResult);
     "add_section",
     "Add a new section to a page. Inserts at the given index (or appends if omitted). Section must include a 'type' field matching a component type. contentType is optional — omit it and the server will auto-detect it from the slug. " +
     "Building a new layout: call get_page_recipe first to pick type/variant/background/spacing; background must be a theme ID.\n\n" +
+    "IMPORTANT — first article on shared template (slug template / layout_target type_template with zero articles): " +
+    "pass article_layout_mode \"normal\" (one article) or \"split\" (recipe: article → primary promotion CTA → continued article → secondary CTA + ensures content_continued / call_to_action / cta_secondary). " +
+    "Omitting mode → action_required article_layout_mode_required. Later article adds do not re-ask. See explain_site topic shared-layout.\n\n" +
     "IMPORTANT — article / split pages: 2+ article sections on a page ALWAYS continue one piece (no share choice). " +
     "Put the lead article first. show_toc on the first article only controls the shared TOC; later show_toc / meta are non-effects for chrome. " +
     "Reading time (on-page and OG) combines all article bodies and shows on the first only; mobile/top TOC only on the first; desktop side TOC may still appear on later parts. " +
@@ -7792,10 +7801,16 @@ const ghWarning = githubCommitWarning(commitResult);
       confirm_live_edit: z.boolean().optional().describe("Set to true to confirm you want to overwrite the live locale file directly when a versioning.yml exists. Required when no 'variant' is supplied and the page has active variants."),
       layout_target: layoutTargetSchema,
       confirm_layout_target: confirmLayoutTargetSchema,
+      article_layout_mode: z
+        .enum(["normal", "split"])
+        .optional()
+        .describe(
+          'Required when adding the first article on a shared template. "normal" = one article; "split" = run split reading layout recipe (fields + CTA sequence).',
+        ),
       ...mutateReportZodFields,
       site: z.string().optional().describe(SITE_PARAM_DESC),
     },
-    async ({ contentType, slug, locale, section, index, variant, confirm_live_edit, layout_target, confirm_layout_target, why, highlights, agent_session_id, site }) => {
+    async ({ contentType, slug, locale, section, index, variant, confirm_live_edit, layout_target, confirm_layout_target, article_layout_mode, why, highlights, agent_session_id, site }) => {
       const siteResult = resolveSiteContext(site);
       if (!siteResult.ok) return siteFailResult(siteResult.error);
       const reportCheck = requireMutateWhyHighlights(why, highlights, { mode: "mutate_structural" });
@@ -7853,7 +7868,13 @@ const ghWarning = githubCommitWarning(commitResult);
         contentPath,
         variant,
         confirm_live_edit,
-        extraArgsHint: { section, index, layout_target, confirm_layout_target },
+        extraArgsHint: {
+          section,
+          index,
+          layout_target,
+          confirm_layout_target,
+          ...(article_layout_mode ? { article_layout_mode } : {}),
+        },
       });
       if (liveGate) return liveGate;
 
@@ -7890,6 +7911,101 @@ const ghWarning = githubCommitWarning(commitResult);
       }
 
       let sectionToAdd = section as Record<string, unknown>;
+      const firstArticleOnTemplate = isFirstArticleOnSharedTemplate({
+        layoutTarget,
+        slug,
+        existingSections,
+        newSectionType: sectionToAdd.type,
+      });
+      const layoutMode = parseArticleLayoutMode(article_layout_mode);
+      if (firstArticleOnTemplate && !layoutMode) {
+        return articleLayoutModeRequiredResult({
+          tool: "add_section",
+          contentType: resolved.contentType,
+          slug,
+          locale,
+          site,
+          retryArgsBase: {
+            section: sectionToAdd,
+            index,
+            confirm_live_edit,
+            variant,
+            layout_target,
+            confirm_layout_target,
+            why: whyText,
+            highlights: highlightList,
+            agent_session_id,
+          },
+        });
+      }
+
+      if (firstArticleOnTemplate && layoutMode === "split") {
+        const recipe = applySplitReadingLayoutRecipe({
+          contentType: resolved.contentType,
+          contentRoot: contentPath,
+          confirm: true,
+          locales: [locale],
+          mode: "insert",
+          insertIndex: index,
+          author: "mcp-agent",
+        });
+        if (!recipe.ok) {
+          return fail(recipe.error, { code: recipe.code, preview: recipe.preview });
+        }
+        const warnings: McpWarning[] = [
+          {
+            code: "split_reading_layout_applied",
+            message:
+              "Split reading layout applied on the shared template: fields ensured (content_continued, call_to_action, cta_secondary) and section sequence stamped. " +
+              "Entry bodies were not bulk-rewritten. Detached entries unchanged. Fill offers via get_entry_fields intents. " +
+              "Proposal apply for other template edits still needs confirm_affected_entries.",
+          },
+        ];
+        const env = sharedStructuralEnvelope({
+          tool: "add_section",
+          contentType: resolved.contentType,
+          config: resolved.config,
+          contentPath,
+          sourceLocale: locale,
+          relativePath: pathInfo.relativeHint,
+          argsHintBase: {
+            article_layout_mode: "split",
+            confirm_live_edit: true,
+            layout_target: "type_template",
+            confirm_layout_target: true,
+          },
+          reasonPrefix: "Split reading layout was applied on the shared template.",
+        });
+        return ok(
+          {
+            message: `Split reading layout applied for ${resolved.contentType} (${locale})`,
+            article_layout_mode: "split",
+            fields_added: recipe.fields_added,
+            fields_already_present: recipe.fields_already_present,
+            paths: recipe.paths,
+            ...wrotePayload({
+              layer: pathInfo.layer,
+              contentType: resolved.contentType,
+              path: pathInfo.relativeHint,
+              locale,
+              slug,
+            }),
+          },
+          {
+            warnings,
+            next_actions: env.next_actions,
+            side_effects: [
+              ...env.side_effects,
+              ...recipe.side_effects.map((s) => ({
+                kind: s.kind,
+                summary: `Wrote ${s.paths.join(", ")}`,
+                paths: s.paths,
+              })),
+            ],
+          },
+        );
+      }
+
       const stamp = prepareArticleAddStamp({
         existingSections,
         newSection: sectionToAdd,
@@ -7927,6 +8043,7 @@ const ghWarning = githubCommitWarning(commitResult);
             variant,
             layout_target,
             confirm_layout_target,
+            ...(layoutMode ? { article_layout_mode: layoutMode } : {}),
             why: whyText,
             highlights: highlightList,
             report: trimmedReport,

@@ -6,6 +6,22 @@ window_days: 6
 
 entries:
   - date: "2026-12-08"
+    summary: "First article on shared template: article_layout_mode normal|split"
+    agent_impact:
+      - "add_section on shared template with zero articles requires article_layout_mode normal|split; omit → action_required article_layout_mode_required."
+      - "split runs the recipe (fields content_continued / call_to_action / cta_secondary + template article→primary CTA→continued→secondary). Does not bulk-rewrite entry bodies; detached unaffected."
+      - "propose_change / revise_entries cannot silently introduce the first template article without mode; split must use add_section (article_layout_mode_use_add_section). Template apply still needs confirm_affected_entries."
+      - "explain_site shared-layout + component-behaviors cover primary/secondary promotion CTAs and soft-read of legacy form CTAs."
+      - "Stress: skip (rare mutate / gate only)."
+    tools_changed: true
+    paths:
+      - mcp-server/tools/pages.ts
+      - mcp-server/tools/proposals.ts
+      - mcp-server/lib/article-layout-mode-gate.ts
+      - mcp-server/explain/shared-layout.md
+      - mcp-server/explain/component-behaviors.md
+      - server/split-reading-layout-recipe.ts
+  - date: "2026-12-08"
     summary: "Staff label rename: Backup open work to cloud (was Survive redeploys)"
     agent_impact:
       - "Cloud Sync / docs / restore_proposal_history description now say Backup open work to cloud — same opt-in GCS durability for open proposals, lead recovery, sessions, MCP login."

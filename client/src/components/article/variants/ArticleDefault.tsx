@@ -635,11 +635,21 @@ export function Article({ data }: ArticleProps) {
 
   const orderedSections = useOrderedPageSections();
   const { sectionIndex, variableFields } = useSectionContext();
+  const isEditMode = useEditModeOptional()?.isEditMode ?? false;
 
   const sectionKey = section_id || `article-${sectionIndex >= 0 ? sectionIndex : "0"}`;
 
+  const contentTrimmed =
+    typeof content === "string" ? content.trim() : "";
+
+  // Split/TOC only count articles with real markdown (empty optional continued stays hidden).
   const pageArticles = useMemo(
-    () => orderedSections.filter((s) => s.data.type === "article"),
+    () =>
+      orderedSections.filter((s) => {
+        if (s.data.type !== "article") return false;
+        const body = s.data.content;
+        return typeof body === "string" && body.trim().length > 0;
+      }),
     [orderedSections],
   );
 
@@ -647,6 +657,11 @@ export function Article({ data }: ArticleProps) {
   const isSplit = pageArticles.length >= 2;
   const isFirstArticle =
     !isSplit || pageArticles[0]?.sectionKey === sectionKey;
+
+  // Public: hide empty article slots. Edit mode keeps the shell so staff can fill binds.
+  if (!contentTrimmed && !isEditMode) {
+    return null;
+  }
 
   // Prefix heading ids whenever multiple articles share the page (collision-safe).
   const idPrefix = isSplit || toc_group ? `${sectionKey}--` : "";
@@ -703,7 +718,6 @@ export function Article({ data }: ArticleProps) {
 
   const proseRef = useRef<HTMLDivElement>(null);
 
-  const isEditMode = useEditModeOptional()?.isEditMode ?? false;
   const contentBinding =
     variableFields?.content ??
     (data as { _variableFields?: Record<string, string> })._variableFields?.content;

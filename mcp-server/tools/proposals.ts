@@ -1,5 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import fs from "fs";
+import path from "path";
 import { checkCap, denyResponse } from "../lib/auth.js";
 import { allowedToolNames, hasCapAnyScope, type CatalogGrant } from "../lib/tool-catalog.js";
 import {
@@ -9,9 +11,17 @@ import {
   ROBOTS_CHANGE_ON_PUBLISH_CODE,
   ROBOTS_ON_PUBLISH_WARNINGS,
 } from "../lib/respond.js";
-import { loadContentTypes, resolveSiteContext } from "../lib/content.js";
+import { loadContentTypes, resolveSiteContext, safeLoad } from "../lib/content.js";
 import { buildLoopbackHeaders } from "../lib/loopback.js";
 import { SITE_PARAM_DESC, siteFailResult } from "../lib/entry-helpers.js";
+import {
+  articleLayoutModeRequiredResult,
+  parseArticleLayoutMode,
+  proposalIntroducesFirstArticle,
+} from "../lib/article-layout-mode-gate.js";
+import { getFolder } from "../../server/content-types.js";
+import { resolveTemplateLocalePath } from "../../server/shared-layout-paths.js";
+import { isTemplateVersioningSlug } from "@shared/sharedLayoutPaths";
 import {
   attentionPerspectiveFromGrants,
   clampProposalLimit,
@@ -50,6 +60,109 @@ function stripDecisionDebugFromPayload(data: Record<string, unknown>): Record<st
 }
 
 type AttachedCreateHint = { contentType: string; slug: string; locale: string };
+
+type ProposalEntryLike = {
+  contentType?: string;
+  slug?: string;
+  locale?: string;
+  updates?: Array<{ field_path?: string; value?: unknown }>;
+};
+
+/**
+ * One gate with add_section: proposals cannot silently introduce the first
+ * article on a shared template without article_layout_mode. Split must use
+ * add_section (recipe ensures fields); normal may proceed on the proposal.
+ */
+function gateProposalFirstArticleOnTemplate(opts: {
+  tool: "propose_change" | "update_proposal";
+  entries: ProposalEntryLike[] | undefined;
+  article_layout_mode: unknown;
+  contentPath: string;
+  site?: string;
+}): ReturnType<typeof articleLayoutModeRequiredResult> | ReturnType<typeof fail> | null {
+  if (!opts.entries?.length) return null;
+  const mode = parseArticleLayoutMode(opts.article_layout_mode);
+
+  for (const entry of opts.entries) {
+    if (!entry?.contentType || !entry.slug || !entry.locale) continue;
+    if (!isTemplateVersioningSlug(entry.slug)) continue;
+    const sectionsUpdate = entry.updates?.find((u) => u.field_path === "sections");
+    if (!sectionsUpdate) continue;
+
+    const folder = getFolder(entry.contentType, opts.contentPath);
+    if (!folder) continue;
+    const typeDir = path.join(opts.contentPath, folder);
+    const templatePath = resolveTemplateLocalePath(typeDir, entry.locale);
+    let liveSections: Array<Record<string, unknown>> = [];
+    if (fs.existsSync(templatePath)) {
+      const parsed = safeLoad(fs.readFileSync(templatePath, "utf-8")) || {};
+      if (Array.isArray(parsed.sections)) {
+        liveSections = parsed.sections as Array<Record<string, unknown>>;
+      }
+    }
+
+    if (
+      !proposalIntroducesFirstArticle({
+        isSharedTemplate: true,
+        liveSections,
+        proposedSections: sectionsUpdate.value,
+      })
+    ) {
+      continue;
+    }
+
+    if (!mode) {
+      return articleLayoutModeRequiredResult({
+        tool: opts.tool,
+        contentType: entry.contentType,
+        slug: entry.slug,
+        locale: entry.locale,
+        site: opts.site,
+        forProposal: true,
+        retryArgsBase: { entries: opts.entries },
+      });
+    }
+
+    if (mode === "split") {
+      return actionRequired(
+        {
+          success: false,
+          action_required: "article_layout_mode_use_add_section",
+          code: "article_layout_mode_use_add_section",
+          message:
+            "Split reading layout on a shared template must run via add_section with article_layout_mode: split (ensures fields + stamps the CTA sequence). Do not stage a bare first-article sections patch for split. Then use proposals for other template edits with confirm_affected_entries on apply.",
+          warnings: [
+            {
+              code: "article_layout_mode_use_add_section",
+              message:
+                "Split = recipe (fields + sequence). Proposals stay for subsequent template edits; apply still needs confirm_affected_entries.",
+            },
+          ],
+        },
+        [
+          {
+            tool: "add_section",
+            priority: "recommended",
+            reason: "Apply split reading layout recipe on the shared template.",
+            args_hint: {
+              contentType: entry.contentType,
+              slug: entry.slug,
+              locale: entry.locale,
+              article_layout_mode: "split",
+              section: { type: "article", content: "{{ entry.content }}" },
+              layout_target: "type_template",
+              confirm_layout_target: true,
+              confirm_live_edit: true,
+              ...(opts.site ? { site: opts.site } : {}),
+            },
+          },
+        ],
+      );
+    }
+    // mode === normal → allow proposal through
+  }
+  return null;
+}
 
 const ENTRY_UPDATE_SCHEMA = z.object({
   field_path: z.string(),
@@ -1235,6 +1348,12 @@ export function registerProposalTools(
         "Edits implementing an idea: required when a slug update differs from the address the idea locked (accepted_entry.url_slug); reason min 40.",
       ),
       entries: z.array(ENTRY_INPUT_SCHEMA).optional(),
+      article_layout_mode: z
+        .enum(["normal", "split"])
+        .optional()
+        .describe(
+          'Required when a template entry\'s sections update would introduce the first article. "normal" allows the proposal; "split" must use add_section instead (recipe).',
+        ),
       site: z.string().optional().describe(SITE_PARAM_DESC),
     },
     async (args) => {
@@ -1242,6 +1361,14 @@ export function registerProposalTools(
       if (denied) return denied;
       const siteResult = resolveSiteContext(args.site);
       if (!siteResult.ok) return siteFailResult(siteResult.error);
+      const firstArticleGate = gateProposalFirstArticleOnTemplate({
+        tool: "propose_change",
+        entries: args.entries as ProposalEntryLike[] | undefined,
+        article_layout_mode: args.article_layout_mode,
+        contentPath: siteResult.contentPath,
+        site: args.site,
+      });
+      if (firstArticleGate) return firstArticleGate;
       try {
         const url = `http://127.0.0.1:${MAIN_SERVER_PORT}/api/admin/proposals`;
         const res = await fetch(url, {
@@ -2475,6 +2602,12 @@ export function registerProposalTools(
         .describe(
           "For revise_entries: full replacement of pending/failed entries (done rows kept). 1.0: drafts this proposal created restart from today's live, then updates are written.",
         ),
+      article_layout_mode: z
+        .enum(["normal", "split"])
+        .optional()
+        .describe(
+          'For revise_entries when template sections would introduce the first article: "normal" allows; "split" must use add_section.',
+        ),
       review_situations: z
         .array(
           z.enum([
@@ -2565,6 +2698,16 @@ export function registerProposalTools(
       }
       const siteResult = resolveSiteContext(args.site);
       if (!siteResult.ok) return siteFailResult(siteResult.error);
+      if (args.action === "revise_entries") {
+        const firstArticleGate = gateProposalFirstArticleOnTemplate({
+          tool: "update_proposal",
+          entries: args.entries as ProposalEntryLike[] | undefined,
+          article_layout_mode: args.article_layout_mode,
+          contentPath: siteResult.contentPath,
+          site: args.site,
+        });
+        if (firstArticleGate) return firstArticleGate;
+      }
       try {
         const url = `http://127.0.0.1:${MAIN_SERVER_PORT}/api/admin/proposals/${encodeURIComponent(args.proposal_id)}/${encodeURIComponent(args.action)}`;
         const res = await fetch(url, {

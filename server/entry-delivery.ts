@@ -6,6 +6,7 @@
 
 import type { ContentIndex } from "./content-index";
 import type { TemplatePage } from "@shared/schema";
+import { normalizeCallToActionForPromotion } from "@shared/blog-cta-promotion";
 import { buildSingleEntryFromContent } from "./build-single-entry";
 import { applyComponentImageSizes, applyComponentSectionDefaults } from "./component-registry";
 import { attachVariableFieldsToSections } from "./database-single-loader";
@@ -15,6 +16,30 @@ import { layoutInfoForEntry, typeUsesSharedTemplate } from "./layout-owner";
 import { getContentTypeConfig } from "./content-types";
 import { fetchMarkdownContent } from "./markdown";
 import type { PerEntryAccum } from "./section-merge";
+
+/** Soft-read form-shaped call_to_action into promotion fields on the entry bag. */
+function withPromotionSoftReadCta(
+  entry: Record<string, unknown>,
+  locale: string,
+): Record<string, unknown> {
+  const raw = entry.call_to_action;
+  const view = normalizeCallToActionForPromotion(raw, locale);
+  if (!view || !view.soft_read) return entry;
+  const prev =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  return {
+    ...entry,
+    call_to_action: {
+      ...prev,
+      title: view.title ?? prev.title,
+      subtitle: view.subtitle ?? prev.subtitle,
+      eyebrow: view.eyebrow ?? prev.eyebrow,
+      cta_buttons: view.cta_buttons,
+    },
+  };
+}
 
 export type DeliveredEntry = {
   /** Merged page data; sections carry variable-field hints, component defaults and image sizes. */
@@ -62,6 +87,7 @@ export async function loadEntryForDelivery(
       db: ci.getDatabase(),
       contentIndex: ci,
     });
+    entry = withPromotionSoftReadCta(entry, locale);
   }
 
   if (!data.title) data.title = (entry?.title as string) || slug;

@@ -42,6 +42,10 @@ import {
 } from "@/lib/articleTocShare";
 import { schemaOrgInsertIndex } from "@shared/schema-org-sections";
 import { DbTemplateWarningDialog } from "@/components/editing/DbTemplateWarningDialog";
+import {
+  SplitReadingLayoutDialog,
+  type SplitReadingChoice,
+} from "@/components/editing/SplitReadingLayoutDialog";
 import { RelatedFeaturesPicker } from "./RelatedFeaturesPicker";
 
 interface ComponentPickerModalProps {
@@ -260,6 +264,8 @@ export default function ComponentPickerModal({
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [isStartSuggestion, setIsStartSuggestion] = useState(false);
   const [addWarnOpen, setAddWarnOpen] = useState(false);
+  const [splitReadingOpen, setSplitReadingOpen] = useState(false);
+  const [splitReadingBusy, setSplitReadingBusy] = useState(false);
   /** Used by the DbTemplateWarningDialog confirm callback (template-only path, no singleEntry). */
   const pendingAddFn = useRef<(() => Promise<void>) | null>(null);
   const { toast } = useToast();
@@ -698,7 +704,78 @@ export default function ComponentPickerModal({
     await executeAddSection(opts);
   };
 
+  const writesSharedTemplateNow =
+    effectiveAddScope === "template" ||
+    (isSharedTemplate && effectiveAddScope !== "entry");
+
+  const applySplitReadingLayout = async () => {
+    if (!contentType || !locale) return;
+    setSplitReadingBusy(true);
+    try {
+      const token = getDebugToken();
+      const resp = await fetch(
+        `/api/content-types/${encodeURIComponent(contentType)}/split-reading-layout`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Token ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            confirm: true,
+            mode: "insert",
+            insertIndex,
+            locales: [locale],
+          }),
+        },
+      );
+      const result = await resp.json().catch(() => ({}));
+      if (!resp.ok || result.ok === false) {
+        toast({
+          title: "Could not apply split reading layout",
+          description: result.error || result.message || "Request failed",
+          variant: "destructive",
+        });
+        return;
+      }
+      onClose();
+      emitContentUpdated({ contentType, slug: slug || "template", locale });
+      toast({
+        title: "Split reading layout applied",
+        description:
+          "Template now has main body, primary CTA, optional continued body, and optional secondary CTA. Empty optional slots stay hidden.",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not apply split reading layout",
+        description: String(err),
+        variant: "destructive",
+      });
+    } finally {
+      setSplitReadingBusy(false);
+      setSplitReadingOpen(false);
+    }
+  };
+
+  const handleSplitReadingChoice = async (choice: SplitReadingChoice) => {
+    if (choice === "split") {
+      await applySplitReadingLayout();
+      return;
+    }
+    setSplitReadingOpen(false);
+    await runAddSection(undefined);
+  };
+
   const handleAddSection = async () => {
+    // First article on shared template → normal vs split reading layout.
+    if (
+      selectedComponent?.type === "article" &&
+      existingArticles.length === 0 &&
+      writesSharedTemplateNow
+    ) {
+      setSplitReadingOpen(true);
+      return;
+    }
     // 2+ articles on a page always continue one piece — no share choice.
     const continueArticle =
       selectedComponent?.type === "article" && existingArticles.length >= 1;
@@ -1062,6 +1139,13 @@ export default function ComponentPickerModal({
       operation="add"
       contentType={contentType || "page"}
       isLoading={isAdding}
+    />
+    <SplitReadingLayoutDialog
+      open={splitReadingOpen}
+      onOpenChange={setSplitReadingOpen}
+      contentType={contentType || "page"}
+      busy={splitReadingBusy || isAdding}
+      onChoose={handleSplitReadingChoice}
     />
 
     </>

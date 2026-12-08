@@ -64,4 +64,21 @@ describe("validateCallToActionSemantics", () => {
       }),
     ).toEqual({ ok: true });
   });
+
+  it("allows promotion-shaped CTAs without conversion_name", () => {
+    expect(
+      validateCallToActionSemantics(
+        {
+          title: "Try the exercise",
+          subtitle: "Hands-on",
+          offer_kind: "interactive_exercise",
+          target_slug: "python-beginner-exercises",
+          cta_buttons: [
+            { text: "Start", url: "/en/interactive-exercise/python-beginner-exercises" },
+          ],
+        },
+        { conversionNames: ["student_application"], crmTags: [] },
+      ),
+    ).toEqual({ ok: true });
+  });
 });

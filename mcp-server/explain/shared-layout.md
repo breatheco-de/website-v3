@@ -37,12 +37,24 @@ Specialist roles do **not** use `create_entry` for a new attached post. The slug
 
 `create_entry` remains the staff/live shortcut (one locale, `sections: []`, URL params on the locale object, `confirm_new_values` for a new peer value). It writes live immediately.
 
+## Playbook (first article on the shared template)
+
+When the shared template has **zero** article sections and you add the first one (live `add_section` with `layout_target: type_template`, or a proposal that stages `sections` introducing an article):
+
+1. You **must** pass `article_layout_mode: "normal" | "split"`. Omitting it → `action_required: article_layout_mode_required` (same choice staff get in the picker dialog).
+2. **`normal`** — insert one article (existing `add_section` / proposal behavior). Later article adds do not re-ask; 2+ articles always continue one piece (TOC/reading time on the lead).
+3. **`split`** — run the split reading layout **recipe** (via `add_section` with `article_layout_mode: split`): ensures `content_continued`, dual-shape primary `call_to_action`, optional `cta_secondary`, strategy constraints, and stamps template sequence **article → promotion primary CTA → article continued → promotion secondary**. Empty optional slots stay hidden on the live site. Entry bodies are **not** bulk-rewritten; detached entries unchanged.
+4. Do **not** bypass with a proposal-only first-article sections patch for split — that returns `article_layout_mode_use_add_section`. Prefer `add_section` + mode; use proposals afterward for other template edits (`confirm_affected_entries` on apply).
+5. If the template already has ≥1 article, mode is not required.
+
+Fill offers after split with `get_entry_fields` intents (waterfall: interactive-exercise → workshop → downloadable → product info). New promotion writes need `offer_kind`, `target_slug`, and full button URLs from `list_entries`. Legacy form-shaped primary CTAs still soft-read at render until rewritten. Topic `component-behaviors` for primary/secondary CTA rules.
+
 ## Playbook (change the shared layout via proposal)
 
 Use when every attached entry of a type should get a new layout (for example a new CTA section on every blog post).
 
 1. `get_entry_content` `slug: "template"` per locale — read today's shared layout (`is_shared_template: true`).
-2. `propose_change` edits: one entry per template locale (`slug: "template"`), each with one full `{ field_path: "sections", value: [...] }` (or `sections[i].x` tweaks), and `all_or_nothing: true`. Skipping a live template locale warns `template_locales_incomplete`; a new template locale without full `sections` refuses `sections_required` (`details.new_locale`).
+2. `propose_change` edits: one entry per template locale (`slug: "template"`), each with one full `{ field_path: "sections", value: [...] }` (or `sections[i].x` tweaks), and `all_or_nothing: true`. Skipping a live template locale warns `template_locales_incomplete`; a new template locale without full `sections` refuses `sections_required` (`details.new_locale`). First-article introductions still need `article_layout_mode` (see playbook above); split must use `add_section`.
 3. Reviewers read `affected_entries { count, sample }` and the `template_blast_radius` checklist: open 2–3 sample entries, check every new `{{ entry.* }}` placeholder is filled by their fields.
 4. `update_proposal` `action: "apply"` with `dry_run: true` first — `template_placeholders_unfilled` lists placeholders some entries cannot fill (non-blocking). Apply needs `confirm_affected_entries` equal to the count.
 

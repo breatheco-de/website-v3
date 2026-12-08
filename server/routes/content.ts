@@ -420,6 +420,7 @@ import {
 } from "./_helpers";
 import { api } from "../rate-limit/api.js";
 import { hydrateEntryForDelivery } from "../hydrate-entry-delivery";
+import { applySplitReadingLayoutRecipe } from "../split-reading-layout-recipe";
 import { child } from "../logger";
 const log = child({ module: "routes/content" });
 
@@ -1679,6 +1680,45 @@ export function registerContentRoutes(app: Express): void {
       res.status(500).json({ error: String(err) });
     }
   });
+
+  /**
+   * Preview/apply split reading layout recipe (fields + template article→CTA→article→CTA).
+   * Body: { confirm?: boolean, locales?: string[], mode?: "upgrade"|"insert", insertIndex?: number }
+   */
+  api.post(
+    app,
+    "/api/content-types/:type/split-reading-layout",
+    { rate: "staffWrite" },
+    async (req, res) => {
+      try {
+        const { type } = req.params;
+        const auth = await requireCapability(req, res, "content_types_manage", type);
+        if (!auth.authorized) return;
+        const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<
+          string,
+          unknown
+        >;
+        const result = applySplitReadingLayoutRecipe({
+          contentType: type,
+          contentRoot: ctRoot(res),
+          confirm: body.confirm === true,
+          locales: Array.isArray(body.locales)
+            ? body.locales.filter((l): l is string => typeof l === "string")
+            : undefined,
+          mode: body.mode === "insert" ? "insert" : "upgrade",
+          insertIndex: typeof body.insertIndex === "number" ? body.insertIndex : undefined,
+          author: auth.author || auth.username || "staff",
+        });
+        if (!result.ok) {
+          res.status(result.status).json(result);
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        res.status(500).json({ error: String(err) });
+      }
+    },
+  );
 
   /** Coverage of content-type schema_org_requirements (present / missing slugs). */
   app.get("/api/content-types/:type/schema-org-coverage", (req, res) => {

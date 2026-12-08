@@ -91,7 +91,12 @@ Form / blog `call_to_action.tags` is an optional CRM tag string (comma-separated
 - Default webhook delivery is **strict** (await upstream; failure → form error). `webhook.fail_silently: true` is fire-and-forget.
 - `webhook.headers` — outbound headers (e.g. `Authorization: "Token {{ visitor.token }}"`). Replaces `use_visitor_token` / `auth_header`.
 
-## Blog `call_to_action`
+## Blog / shared-template primary + secondary CTAs
 
-Shared-layout blog CTA (`cta_banner` on `blog/template.{locale}.yml`) binds copy + conversion/tags/success from the entry field `call_to_action`. Same conversion + CRM tag rules as above. Non-effects: does not change form field layout or the shared shell structure — only entry field values.
+Split reading layout (shared template) uses two **promotion** `cta_banner` slots:
+
+- **Primary** — entry field `call_to_action`, after the main article body. Prefer promotion shape: `title` / `subtitle` / `eyebrow` / `offer_kind` / `target_slug` / `cta_buttons[]` with full URLs. Offer ladder: interactive-exercise → workshop → downloadable → product info (`funnel.products` / `list_products`). Legacy **form-shaped** values (`conversion_name`, `tags`, `program`, `success`) still soft-read into promotion buttons at render until rewritten — same conversion + CRM tag rules as above when writing form shape.
+- **Secondary** — entry field `cta_secondary`, after optional `content_continued`. Promotion shape only; leave empty to hide. Prefer a different `target_slug` than primary when a second offer fits.
+
+Empty continued body / empty secondary CTA hide on the public page (no blank gaps). Non-effects: does not change the shared shell structure by itself — only entry field values; detached layouts untouched. First-article activation (normal vs split): `explain_site` topic `shared-layout`.
 
