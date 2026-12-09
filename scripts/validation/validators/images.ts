@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import type { Validator, ValidatorResult, ValidationContext, ValidationIssue } from "../shared/types";
 import {
   isNonLocalFilesystemSrc,
@@ -49,10 +50,8 @@ export const imagesValidator: Validator = {
     const contentRoot =
       typeof _context?.contentRoot === "string" && _context.contentRoot
         ? _context.contentRoot
-        : path.join(process.cwd(), "4geeks-com");
-    const contentRootName = path.isAbsolute(contentRoot)
-      ? path.relative(process.cwd(), contentRoot) || path.basename(contentRoot)
-      : contentRoot;
+        : path.join(getProjectRoot(), "4geeks-com");
+    const contentRootName = toContentRootName(contentRoot);
     const registryPath = path.join(contentRoot, "image-registry.json");
 
     let registry: ImageRegistry;

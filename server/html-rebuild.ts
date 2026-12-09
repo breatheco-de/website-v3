@@ -5,6 +5,7 @@
  */
 
 import path from "path";
+import { toContentRootName } from "@shared/paths";
 import { child } from "./logger";
 import { ContentIndex } from "./content-index";
 import { DatabaseManager } from "./database";
@@ -47,7 +48,7 @@ function contentRootForSite(siteId: string, explicit?: string): string {
  */
 export function buildHtmlRebuildSite(contentRootInput: string, siteId?: string): SiteContext {
   const contentRoot = path.resolve(contentRootInput);
-  const folderName = path.relative(process.cwd(), contentRoot) || path.basename(contentRoot);
+  const folderName = toContentRootName(contentRoot);
   const id = siteId || folderName;
   const mediaGallery = new MediaGallery(folderName);
   const database = new DatabaseManager(contentRoot, mediaGallery);

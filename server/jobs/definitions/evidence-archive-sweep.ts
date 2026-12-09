@@ -7,6 +7,7 @@ import { isRowRejected } from "@shared/evidence-kinds";
 import { emitEvent } from "../../events/event-store";
 import { checkOriginal, type OriginalCheck } from "../../evidence-archive/archive-org-client";
 import { listEvidenceDatabases, readEvidenceRows } from "../../evidence-archive/rows";
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { isLiveServer, liveServerStatus } from "../../live-server";
 import { child } from "../../logger";
 import { getSiteConfigs } from "../../site-config";
@@ -53,8 +54,8 @@ function sweepSites(): SweepSite[] {
   return getSiteConfigs().map((config) => {
     const contentRoot = path.isAbsolute(config.contentFolder)
       ? config.contentFolder
-      : path.join(process.cwd(), config.contentFolder);
-    return { site: path.relative(process.cwd(), contentRoot), contentRoot };
+      : path.join(getProjectRoot(), config.contentFolder);
+    return { site: toContentRootName(contentRoot), contentRoot };
   });
 }
 

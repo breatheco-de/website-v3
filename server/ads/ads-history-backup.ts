@@ -10,6 +10,7 @@
 
 import fs from "fs";
 import path from "path";
+import { toContentRootName } from "@shared/paths";
 import { CACHE_DIR } from "../db-cache";
 import { child } from "../logger";
 import {
@@ -179,7 +180,7 @@ export function mergeAdsHistory(catalog: AdsSetupCatalog, backup: AdsHistoryBack
 /** Content folder relative to the app root (e.g. `site_4geeks-com`), as sync-state expects. */
 function contentFolderOf(contentRoot: string | undefined, site: string): string {
   if (!contentRoot) return site;
-  return path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot;
+  return toContentRootName(contentRoot);
 }
 
 export function adsHistoryRelPaths(folder: string): { setup: (p: AdsSetupPlatform) => string; changesDir: string } {

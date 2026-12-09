@@ -55,6 +55,19 @@ export function projectPath(...segments: string[]): string {
   return path.join(getProjectRoot(), ...segments);
 }
 
+/**
+ * Site folder name relative to PROJECT_ROOT (e.g. `site_4geeks-com`).
+ * Use this instead of `path.relative(process.cwd(), contentRoot)` — on VPS
+ * deploys cwd is the realpath release while PROJECT_ROOT is the `current`
+ * symlink, and mixing them yields a broken `../../current/site_…` path.
+ */
+export function toContentRootName(contentRoot: string): string {
+  const abs = path.isAbsolute(contentRoot)
+    ? contentRoot
+    : path.join(getProjectRoot(), contentRoot);
+  return path.relative(getProjectRoot(), abs) || path.basename(abs);
+}
+
 export function packagePath(...segments: string[]): string {
   return path.join(getPackageRoot(), ...segments);
 }

@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { execSync } from 'child_process';
 import { siteSyncGcsKey, SYNC_FILENAMES, syncLogReadKeys } from "@shared/gcsKeys";
+import { toContentRootName } from "@shared/paths";
 import { gcs } from './gcs';
 import { child as loggerChild } from './logger';
 import { getDefaultContentFolder } from './site-config';
@@ -446,7 +447,7 @@ function getDefaultSyncLogInstance(): SyncLog {
 function resolveContentRootName(contentRoot?: string): string | undefined {
   if (!contentRoot) return undefined;
   return path.isAbsolute(contentRoot)
-    ? path.relative(process.cwd(), contentRoot)
+    ? toContentRootName(contentRoot)
     : contentRoot.replace(/\\/g, '/').replace(/^\/|\/$/g, '');
 }
 

@@ -4,7 +4,7 @@
  * violation warns or blocks is the caller's decision (draft save, live edit,
  * publish, site validation).
  */
-import path from "path";
+import { toContentRootName } from "@shared/paths";
 import { loadSchemaForSection } from "./component-registry";
 import {
   evaluatePageTextLimits,
@@ -18,7 +18,7 @@ export type TextLimitRuleCache = Map<string, TextLimitRule[]>;
 /** Registry folder name (e.g. `site_4geeks-com`) from a content root that may be absolute. */
 export function registryFolderFromContentRoot(contentRoot?: string): string | undefined {
   if (!contentRoot) return undefined;
-  return path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot;
+  return toContentRootName(contentRoot);
 }
 
 export function textLimitRulesForSection(
