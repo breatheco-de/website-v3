@@ -28,10 +28,13 @@ export async function reviewFreshness(
   site: string,
   source: Extract<PagePreviewSource, { source: "entry" }>,
 ): Promise<ReviewFreshness> {
-  const review = getReviewRecord(site, source);
   const preview = await loadPagePreviewData(ci, source);
-  if (!preview.ok) return { fingerprint: null, review, fresh: false, error: preview.error };
+  if (!preview.ok) {
+    const review = getReviewRecord(site, source);
+    return { fingerprint: null, review, fresh: false, error: preview.error };
+  }
   const fingerprint = preview.data.fingerprint;
+  const review = getReviewRecord(site, source, fingerprint);
   const fresh = review?.fingerprint === fingerprint;
   return {
     fingerprint,
@@ -73,13 +76,17 @@ export function evaluateRenderReviewGate(args: {
   if (args.liveSections != null && deliveredFingerprint(args.liveSections) === fingerprint) {
     return { status: "not_gated" };
   }
-  const review = getReviewRecord(args.site, {
-    source: "entry",
-    contentType: args.contentType,
-    slug: args.slug,
-    locale: args.locale,
-    variant: args.variantSlug,
-  });
+  const review = getReviewRecord(
+    args.site,
+    {
+      source: "entry",
+      contentType: args.contentType,
+      slug: args.slug,
+      locale: args.locale,
+      variant: args.variantSlug,
+    },
+    fingerprint,
+  );
   if (review?.fingerprint === fingerprint) return { status: "fresh", review };
   const unavailable = renderReviewUnavailableReason(args.contentRoot);
   if (unavailable) return { status: "unavailable", reason: unavailable };

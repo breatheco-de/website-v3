@@ -57,6 +57,7 @@ export const EVENT_WEBHOOK_ALLOWLIST = [
   "entry_common_saved",
   "entry_locale_saved",
   "lead_delivery_failed",
+  "agent_skill_pins_changed",
 ] as const;
 
 export type EventWebhookAllowlistedType = (typeof EVENT_WEBHOOK_ALLOWLIST)[number];
@@ -164,6 +165,8 @@ export function filterKeysForEventType(eventType: string): readonly string[] {
   if (eventType.startsWith("proposal_")) return [...ALL_FILTER_KEYS];
   // No author, content type or locale on a lead delivery alert.
   if (eventType === "lead_delivery_failed") return [];
+  // Engine skill pin notify — no entry/proposal filters.
+  if (eventType === "agent_skill_pins_changed") return [];
   // The common file has no language. A locale filter on it never matches.
   if (eventType === "entry_common_saved") {
     return NON_PROPOSAL_FILTER_KEYS.filter((key) => key !== "locales" && key !== "exclude_locales");

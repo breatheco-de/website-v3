@@ -246,6 +246,7 @@ export default function PrivateRouter() {
           <Route path="/private/agents/orgchart" component={AgentsOrgChartPage} />
           <Route path="/private/agents/rules" component={AgentsOrgChartPage} />
           <Route path="/private/agents/outcomes" component={AgentsOrgChartPage} />
+          <Route path="/private/agents/evals" component={AgentsOrgChartPage} />
           <Route path="/private/agents/webhooks" component={AgentsOrgChartPage} />
           <Route path="/private/agents/webhook-logs" component={AgentsOrgChartPage} />
           <Route path="/private/agents/proposals/:id" component={AgentsOrgChartPage} />

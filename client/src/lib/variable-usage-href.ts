@@ -119,11 +119,8 @@ export function variableUsagePathToStaffHref(
 
   const entry = parseEntryParts(parts, resolveContentType);
   if (entry) {
-    const params = new URLSearchParams({ locale: entry.locale });
-    if (entry.variant && entry.variant !== "draft") {
-      params.set("variant", entry.variant);
-    }
-    return `/private/preview/${encodeURIComponent(contentType)}/${encodeURIComponent(entry.slug)}?${params.toString()}`;
+    // Include draft and A/B variants — private preview only loads live without force_variant/variant.
+    return entryPreviewHref(entry);
   }
 
   if (rest[rest.length - 1] === "_common.yml") {

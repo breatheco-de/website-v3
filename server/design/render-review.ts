@@ -14,6 +14,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import sharp from "sharp";
+import { getProjectRoot } from "@shared/paths";
 import { CACHE_DIR } from "../db-cache";
 import {
   captureFullPageWebp,
@@ -34,8 +35,19 @@ import { child } from "../logger";
 const log = child({ module: "render-review" });
 
 export const RENDER_REVIEW_DIR = path.join(CACHE_DIR, "render-reviews");
-const INDEX_FILE = path.join(RENDER_REVIEW_DIR, "index.json");
 const MAX_JOBS_IN_MEMORY = 50;
+
+/** Tests: point jobs + index at a temp dir. */
+let reviewDirOverride: string | null = null;
+export function setRenderReviewDirForTests(dir: string | null): void {
+  reviewDirOverride = dir;
+}
+function reviewDir(): string {
+  return reviewDirOverride ?? RENDER_REVIEW_DIR;
+}
+function indexFile(): string {
+  return path.join(reviewDir(), "index.json");
+}
 
 export type RenderReviewStatus = "queued" | "running" | "completed" | "failed";
 
@@ -87,7 +99,7 @@ const jobs = new Map<string, RenderReviewJob>();
 
 function jobDir(id: string): string {
   if (!/^[a-f0-9]{24}$/.test(id)) throw new Error("Invalid review job id");
-  return path.join(RENDER_REVIEW_DIR, id);
+  return path.join(reviewDir(), id);
 }
 
 function persistJob(job: RenderReviewJob): void {
@@ -114,31 +126,147 @@ export function renderReviewUnavailableReason(contentRoot?: string): string | nu
   return cloudflareBrowserConfigError(contentRoot);
 }
 
+/**
+ * Site id for render-review index keys and job.site.
+ *
+ * Must match SiteContext.contentRootName (from getProjectRoot()), which is what
+ * promote / evaluateRenderReviewGate passes into getReviewRecord. Do not use
+ * path.relative(process.cwd(), contentRoot): when cwd ≠ WEBLIFY_PROJECT_ROOT
+ * (caxton / split package vs project roots), cwd-relative strings diverge and
+ * the publish gate returns never_reviewed despite a completed job.json.
+ */
+export function resolveRenderReviewSiteId(opts: {
+  contentRootName?: string | null;
+  contentRoot: string;
+}): string {
+  const fromCtx = opts.contentRootName?.trim();
+  if (fromCtx) return fromCtx;
+  const cr = opts.contentRoot;
+  return path.isAbsolute(cr) ? path.relative(getProjectRoot(), cr) : cr;
+}
+
+/** cwd-relative site id — wrong for the publish gate when cwd ≠ project root. Exported for regression tests. */
+export function cwdRelativeContentRootName(contentRoot: string): string {
+  return path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot;
+}
+
 export function reviewKey(site: string, p: PagePreviewSource): string | null {
   if (p.source !== "entry") return null;
   return `${site}|${p.contentType}|${p.slug}|${p.locale}|${p.variant ?? ""}`;
 }
 
+function entrySourceEqual(
+  a: PagePreviewSource,
+  b: Extract<PagePreviewSource, { source: "entry" }>,
+): boolean {
+  if (a.source !== "entry") return false;
+  return (
+    a.contentType === b.contentType &&
+    a.slug === b.slug &&
+    a.locale === b.locale &&
+    (a.variant ?? "") === (b.variant ?? "")
+  );
+}
+
+function recordFromJob(job: RenderReviewJob): ReviewRecord | null {
+  if (job.status !== "completed" || !job.fingerprint) return null;
+  const findings = Array.isArray(job.findings) ? job.findings : [];
+  return {
+    fingerprint: job.fingerprint,
+    reviewed_at: job.finished_at ?? job.created_at,
+    job_id: job.id,
+    errors: findings.filter((f) => f.severity === "error").length,
+    warnings: findings.filter((f) => f.severity === "warning").length,
+  };
+}
+
+/**
+ * Find a completed entry review on disk matching this draft identity + fingerprint.
+ * Ignores job.site so wrongly keyed historical jobs still count.
+ */
+export function findCompletedEntryReview(
+  source: Extract<PagePreviewSource, { source: "entry" }>,
+  fingerprint: string,
+): ReviewRecord | null {
+  const dir = reviewDir();
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  let best: ReviewRecord | null = null;
+  for (const name of entries) {
+    if (!/^[a-f0-9]{24}$/.test(name)) continue;
+    let job: RenderReviewJob;
+    try {
+      job = JSON.parse(fs.readFileSync(path.join(dir, name, "job.json"), "utf8")) as RenderReviewJob;
+    } catch {
+      continue;
+    }
+    if (job.fingerprint !== fingerprint) continue;
+    if (!entrySourceEqual(job.source, source)) continue;
+    const rec = recordFromJob(job);
+    if (!rec) continue;
+    if (!best || rec.reviewed_at > best.reviewed_at) best = rec;
+  }
+  return best;
+}
+
 function readIndex(): Record<string, ReviewRecord> {
   try {
-    return JSON.parse(fs.readFileSync(INDEX_FILE, "utf8")) as Record<string, ReviewRecord>;
+    return JSON.parse(fs.readFileSync(indexFile(), "utf8")) as Record<string, ReviewRecord>;
   } catch {
     return {};
   }
 }
 
-export function getReviewRecord(site: string, p: PagePreviewSource): ReviewRecord | null {
-  const key = reviewKey(site, p);
-  return key ? readIndex()[key] ?? null : null;
-}
-
-function writeReviewRecord(site: string, p: PagePreviewSource, rec: ReviewRecord): void {
+/**
+ * Upsert one review into the index. Sync RMW is atomic on a single Node event-loop
+ * turn; temp+rename avoids a torn index.json on crash mid-write.
+ */
+export function writeReviewRecord(site: string, p: PagePreviewSource, rec: ReviewRecord): void {
   const key = reviewKey(site, p);
   if (!key) return;
   const index = readIndex();
   index[key] = rec;
-  fs.mkdirSync(RENDER_REVIEW_DIR, { recursive: true });
-  fs.writeFileSync(INDEX_FILE, JSON.stringify(index, null, 2));
+  const dir = reviewDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, `index.json.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`);
+  fs.writeFileSync(tmp, JSON.stringify(index, null, 2));
+  fs.renameSync(tmp, indexFile());
+}
+
+/**
+ * Index first; on miss (or stale fingerprint) fall back to a completed job.json and repair the index.
+ */
+export function getReviewRecord(
+  site: string,
+  p: PagePreviewSource,
+  fingerprint?: string,
+): ReviewRecord | null {
+  const key = reviewKey(site, p);
+  if (!key) return null;
+  const fromIndex = readIndex()[key] ?? null;
+  if (fromIndex && (!fingerprint || fromIndex.fingerprint === fingerprint)) {
+    return fromIndex;
+  }
+  if (fingerprint && p.source === "entry") {
+    const found = findCompletedEntryReview(p, fingerprint);
+    if (found) {
+      writeReviewRecord(site, p, found);
+      return found;
+    }
+  }
+  return fromIndex;
+}
+
+/** Upsert index from a completed entry job under the canonical site id (self-heal). */
+export function healReviewIndexFromJob(site: string, job: RenderReviewJob): void {
+  if (job.source.source !== "entry") return;
+  const rec = recordFromJob(job);
+  if (!rec) return;
+  writeReviewRecord(site, job.source, rec);
 }
 
 export function extractMeasurementsJson(html: string): Record<string, unknown> | null {
