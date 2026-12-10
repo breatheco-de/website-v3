@@ -176,7 +176,12 @@ export function TestimonialsGrid({ data }: TestimonialsGridProps) {
           }}
           data-testid="testimonials-grid-container"
         >
-          <style>{`
+          <style
+            // CSS as children makes React escape the `"` in the attribute
+            // selector (server `&quot;` vs client `"`), breaking hydration.
+            // dangerouslySetInnerHTML emits it raw and identically on both sides.
+            dangerouslySetInnerHTML={{
+              __html: `
             @media (min-width: 768px) {
               [data-testid="testimonials-grid-container"] {
                 column-count: ${Math.min(columns, 2)} !important;
@@ -187,7 +192,9 @@ export function TestimonialsGrid({ data }: TestimonialsGridProps) {
                 column-count: ${columns} !important;
               }
             }
-          `}</style>
+          `,
+            }}
+          />
           {items.map((item, index) => (
             <TestimonialGridCard
               key={index}

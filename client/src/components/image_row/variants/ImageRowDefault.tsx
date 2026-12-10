@@ -402,13 +402,21 @@ export default function ImageRow({ data }: ImageRowProps) {
                     }}
                     data-testid={`image-row-item-${index}`}
                   >
-                    <style>{`
+                    <style
+                      // CSS as children makes React escape the `"` in the
+                      // attribute selector (server `&quot;` vs client `"`),
+                      // breaking hydration. dangerouslySetInnerHTML emits it raw
+                      // and identically on both sides.
+                      dangerouslySetInnerHTML={{
+                        __html: `
                       @media (min-width: 768px) {
                         [data-testid="image-row-item-${index}"] {
                           height: ${imageHeight || `var(--image-row-height-desktop)`} !important;
                         }
                       }
-                    `}</style>
+                    `,
+                      }}
+                    />
                     <UniversalImage
                       id={image.src}
                       alt={image.alt}

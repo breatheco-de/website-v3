@@ -51,6 +51,7 @@ server {
         proxy_read_timeout 120s;
 
         proxy_cache html_micro;
+        proxy_cache_key $scheme$host$request_uri;
         proxy_cache_methods GET HEAD;
         proxy_cache_valid 200 60s;
         proxy_cache_use_stale updating error timeout http_500 http_502 http_503 http_504;

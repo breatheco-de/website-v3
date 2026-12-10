@@ -28,6 +28,7 @@ import {
   normalizeSectionVariant,
 } from "@/components/sectionRegistry";
 import { SectionRenderErrorBoundary } from "@/components/editing/SectionRenderErrorBoundary";
+import DeferredSection from "@/components/DeferredSection";
 import { isSchemaOrgSection } from "@shared/schema-org-sections";
 import { sectionBackgroundPaint, sectionCoverPaint } from "@shared/theme-palette";
 
@@ -313,67 +314,6 @@ function resolveLoadStrategy(
   if (layout.load) return layout.load;
   const eagerCount = settings?.loading?.eager_count ?? DEFAULT_EAGER_COUNT;
   return index < eagerCount ? "eager" : "lazy";
-}
-
-function DeferredSection({ children }: { children: React.ReactNode }) {
-  const [isVisible, setIsVisible] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (document.documentElement.hasAttribute("data-ssr-hydrating")) return;
-    if (typeof IntersectionObserver === "undefined") return;
-    setIsVisible(false);
-  }, []);
-
-  useEffect(() => {
-    if (isVisible) return;
-    if (typeof IntersectionObserver === "undefined") return;
-    const el = sentinelRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "200px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isVisible]);
-
-  useEffect(() => {
-    if (isVisible) return;
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-
-    const handleScrollTo = (e: Event) => {
-      const targetId = (e as CustomEvent<{ targetId: string }>).detail?.targetId;
-      if (!targetId) return;
-      const target = document.getElementById(targetId);
-      if (!target) return;
-      // Wake this section when it IS the hash target (id lives on the wrapper that
-      // contains this sentinel) or when it sits above the target on the way down.
-      const isSelf = target === sentinel || target.contains(sentinel);
-      const position = sentinel.compareDocumentPosition(target);
-      const isOnTheWay = !!(position & Node.DOCUMENT_POSITION_FOLLOWING);
-      if (isSelf || isOnTheWay) {
-        setIsVisible(true);
-      }
-    };
-
-    window.addEventListener("scrollToSection", handleScrollTo);
-    return () => window.removeEventListener("scrollToSection", handleScrollTo);
-  }, [isVisible]);
-
-  if (!isVisible) {
-    return <div ref={sentinelRef} style={{ minHeight: "100px" }} />;
-  }
-
-  return <>{children}</>;
 }
 
 interface SectionRendererProps {

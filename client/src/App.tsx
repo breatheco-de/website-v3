@@ -2,7 +2,7 @@ import { Switch, Route } from "wouter";
 import { queryClient as defaultQueryClient } from "./lib/queryClient";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
-import { lazy, Suspense, useState, useEffect, type ReactNode } from "react";
+import { Suspense, useState, useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import { SessionProvider } from "@/contexts/SessionContext";
 import { EditModeWrapper } from "@/components/editing/EditModeWrapper";
@@ -17,71 +17,26 @@ import {
   REGIONAL_LOCALE_RE,
 } from "@/lib/content-type-routes";
 import { ensureEcommerceProductLookup } from "@/lib/ecommerceProductMap";
+import { lazyWithRetry } from "@/lib/preloadableComponent";
+import {
+  ContentTypeDetailRoute,
+  TemplatePageRoute,
+  DatabaseSinglePageRoute,
+} from "@/lib/publicPageChunks";
+// Radix Tooltip.Provider is context-only (no DOM, lightweight). Importing it
+// statically avoids the Fragment→Provider swap that DeferredTooltipProvider did
+// after mount, which remounted the whole app subtree. The heavy parts
+// (TooltipContent/popper) live in @/components/ui/tooltip and still load lazily
+// only where a tooltip is actually rendered.
+import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import "./i18n";
 
-// Track whether the Vite HMR WebSocket is currently connected.
-// When disconnected, lazy-import retries are paused until the connection
-// is restored (or a full-reload is imminent) rather than failing immediately.
-let _hmrConnected = true;
-
-function _waitForHmrReconnect(timeoutMs = 30_000): Promise<void> {
-  return new Promise((resolve) => {
-    if (_hmrConnected) { resolve(); return; }
-    let timer: ReturnType<typeof setTimeout>;
-    const onConnect = () => {
-      clearTimeout(timer);
-      window.removeEventListener("vite:ws:connect" as keyof WindowEventMap, onConnect);
-      resolve();
-    };
-    window.addEventListener("vite:ws:connect" as keyof WindowEventMap, onConnect);
-    // Timeout safety valve — resolve anyway so retries can proceed/fail naturally
-    timer = setTimeout(() => {
-      window.removeEventListener("vite:ws:connect" as keyof WindowEventMap, onConnect);
-      resolve();
-    }, timeoutMs);
-  });
-}
-
-if (typeof window !== "undefined") {
-  // Vite 5+ dispatches these events on the window when the HMR socket changes state
-  window.addEventListener("vite:ws:connect" as keyof WindowEventMap, () => {
-    _hmrConnected = true;
-  });
-  window.addEventListener("vite:ws:disconnect" as keyof WindowEventMap, () => {
-    _hmrConnected = false;
-  });
-  // A full-reload means the page is about to reload — no point retrying imports
-  window.addEventListener("vite:beforeFullReload" as keyof WindowEventMap, () => {
-    _hmrConnected = false;
-  });
-}
-
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>,
-  retries = 3,
-  delay = 600,
-): React.LazyExoticComponent<T> {
-  return lazy(() => {
-    const attempt = (n: number): Promise<{ default: T }> =>
-      factory().catch(async (err) => {
-        if (n <= 0) throw err;
-        // If the HMR socket is disconnected, pause until it reconnects
-        // (avoids burning all retries while the server is restarting)
-        if (!_hmrConnected) {
-          await _waitForHmrReconnect();
-        }
-        // Back off on transient failures (edge 429 / aborted dynamic imports).
-        const backoff = delay * (4 - n);
-        await new Promise<void>((resolve) => setTimeout(resolve, backoff));
-        return attempt(n - 1);
-      });
-    return attempt(retries);
-  });
-}
-
-const ContentTypeDetail = lazyWithRetry(() => import("@/pages/ContentTypeDetail"));
-const TemplatePage = lazyWithRetry(() => import("@/pages/page"));
-const DatabaseSinglePage = lazyWithRetry(() => import("@/pages/DatabaseSinglePage"));
+// Public page routes: sync-if-cached preloadable components (shared with
+// resolvePublicPageChunkLoads) so an awaited preload renders them synchronously
+// during hydration — no React.lazy suspend, no page blink. See publicPageChunks.
+const ContentTypeDetail = ContentTypeDetailRoute;
+const TemplatePage = TemplatePageRoute;
+const DatabaseSinglePage = DatabaseSinglePageRoute;
 
 const PreviewFrame = lazyWithRetry(() => import("@/pages/PreviewFrame"));
 const PrivateRouter = lazyWithRetry(() => import("@/pages/PrivateRouter"));
@@ -129,22 +84,6 @@ function VariableModalHostGate() {
   return <Suspense fallback={null}><VariableModalHost /></Suspense>;
 }
 
-// DeferredTooltipProvider: avoids loading @radix-ui/react-tooltip in the initial
-// bundle. Children render immediately without the provider; the Radix chunk is
-// fetched after mount so tooltips are available long before any user can open one.
-function DeferredTooltipProvider({ children }: { children: ReactNode }) {
-  const [Provider, setProvider] = useState<React.ComponentType<{ children: ReactNode }> | null>(null);
-
-  useEffect(() => {
-    import("@/components/ui/tooltip").then(({ TooltipProvider }) => {
-      setProvider(() => TooltipProvider);
-    });
-  }, []);
-
-  if (!Provider) return <>{children}</>;
-  return <Provider>{children}</Provider>;
-}
-
 function LoadingFallback() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">
@@ -177,9 +116,9 @@ function Router() {
   return (
     <Suspense fallback={null}>
       <Switch>
-        <Route path="/" component={TemplatePage} />
-        <Route path="/en/" component={TemplatePage} />
-        <Route path="/es/" component={TemplatePage} />
+        <Route path="/">{() => <TemplatePage />}</Route>
+        <Route path="/en/">{() => <TemplatePage />}</Route>
+        <Route path="/es/">{() => <TemplatePage />}</Route>
         <Route path="/preview-frame" component={PreviewFrame} />
         <Route path="/private/*" component={PrivateRouter} />
         {routes.map((r) => {
@@ -293,7 +232,7 @@ function App({ ssrQueryClient }: AppProps = {}) {
     <QueryClientProvider client={client}>
       <SessionProvider>
         <DebugAuthProvider>
-        <DeferredTooltipProvider>
+        <TooltipProvider>
           <EditModeWrapper>
             <LlmCrawlerPreview>
             <ImagePickerProvider>
@@ -320,7 +259,7 @@ function App({ ssrQueryClient }: AppProps = {}) {
             </ImagePickerProvider>
             </LlmCrawlerPreview>
           </EditModeWrapper>
-        </DeferredTooltipProvider>
+        </TooltipProvider>
         </DebugAuthProvider>
       </SessionProvider>
     </QueryClientProvider>

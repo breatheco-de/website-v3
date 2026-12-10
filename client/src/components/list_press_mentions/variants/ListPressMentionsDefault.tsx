@@ -17,9 +17,13 @@ function useResponsiveColumns(maxColumns: number): number {
     if (window.innerWidth < 1024) return Math.min(maxColumns, 2);
     return Math.max(1, maxColumns);
   };
-  const [count, setCount] = useState(resolve);
+  // Start at the SSR value (1) so the first client render matches the server HTML;
+  // reading window.innerWidth at init would render a different column count than
+  // the server (a hydration mismatch). Sync to the real viewport after mount.
+  const [count, setCount] = useState(1);
   useEffect(() => {
     const onResize = () => setCount(resolve());
+    onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [maxColumns]);

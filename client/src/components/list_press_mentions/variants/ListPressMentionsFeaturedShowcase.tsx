@@ -40,10 +40,15 @@ function useCardsPerPage(): number {
     return 3;
   };
 
-  const [cardsPerPage, setCardsPerPage] = useState(getCardsPerPage);
+  // Start at the SSR value (the `typeof window === "undefined"` branch) so the
+  // first client render matches the server HTML. Reading window.innerWidth at
+  // init would make the client render a different card count than the server
+  // (a hydration mismatch). Sync to the real viewport after mount instead.
+  const [cardsPerPage, setCardsPerPage] = useState(3);
 
   useEffect(() => {
     const handleResize = () => setCardsPerPage(getCardsPerPage());
+    handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
