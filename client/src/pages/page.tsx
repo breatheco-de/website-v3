@@ -14,7 +14,7 @@ import { useAlternateUrls } from "@/hooks/useAlternateUrls";
 import { useScrollToLocationHashWhenReady } from "@/hooks/useScrollToLocationHashWhenReady";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import LazyRender from "@/components/LazyRender";
+import DeferredSection from "@/components/DeferredSection";
 import MenuSlotPlaceholder from "@/components/editing/MenuSlotPlaceholder";
 import Staff404Recovery, { Staff404SwitchToEditHint } from "@/components/editing/Staff404Recovery";
 import { MenuVisualContextProvider } from "@/contexts/MenuVisualContext";
@@ -232,9 +232,9 @@ export default function Page() {
       </MenuVisualContextProvider>
       <div className="group relative">
         {bottomMenuId && (
-          <LazyRender>
+          <DeferredSection>
             <Footer menuId={bottomMenuId} />
-          </LazyRender>
+          </DeferredSection>
         )}
         <MenuSlotPlaceholder
           position="bottom"

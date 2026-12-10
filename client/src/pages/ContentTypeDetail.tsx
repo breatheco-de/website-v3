@@ -13,7 +13,7 @@ import { useAlternateUrls } from "@/hooks/useAlternateUrls";
 import { useScrollToLocationHashWhenReady } from "@/hooks/useScrollToLocationHashWhenReady";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import LazyRender from "@/components/LazyRender";
+import DeferredSection from "@/components/DeferredSection";
 import MenuSlotPlaceholder from "@/components/editing/MenuSlotPlaceholder";
 import { MenuVisualContextProvider } from "@/contexts/MenuVisualContext";
 import { getApiPath } from "@shared/api-paths";
@@ -211,11 +211,11 @@ export default function ContentTypeDetail({ type, slug, locale, urlPattern }: Co
       </MenuVisualContextProvider>
       <div className="group relative">
         {bottomMenuId && (
-          <LazyRender>
+          <DeferredSection>
             <div className="pb-12">
               <Footer menuId={bottomMenuId} />
             </div>
-          </LazyRender>
+          </DeferredSection>
         )}
         <MenuSlotPlaceholder
           position="bottom"

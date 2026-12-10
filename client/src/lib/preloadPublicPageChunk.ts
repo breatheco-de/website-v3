@@ -7,6 +7,11 @@ import {
   type ContentRouteKind,
   type ContentTypeRouteInput,
 } from "@/lib/content-type-routes";
+import {
+  TemplatePageRoute,
+  ContentTypeDetailRoute,
+  DatabaseSinglePageRoute,
+} from "@/lib/publicPageChunks";
 
 export type InitialDataLike =
   | {
@@ -44,17 +49,17 @@ export function pageChunkImportFromInitialData(
     if (!Array.isArray(queryKey) || queryKey.length === 0) continue;
     const key0 = queryKey[0];
     if (key0 === "/api/database-single") {
-      return import("@/pages/DatabaseSinglePage");
+      return DatabaseSinglePageRoute.preload();
     }
     if (typeof key0 === "string" && key0.startsWith("/api/content-pages/")) {
       const type = key0.slice("/api/content-pages/".length);
       const ct = contentTypesFromInitialData(payload)?.find((t) => t.name === type);
       if (ct && (ct.has_database || ct.single_template)) {
-        return import("@/pages/DatabaseSinglePage");
+        return DatabaseSinglePageRoute.preload();
       }
     }
     if (key0 === "/api/pages" || key0 === "/api/blog/config") {
-      return import("@/pages/page");
+      return TemplatePageRoute.preload();
     }
     if (
       typeof key0 === "string" &&
@@ -66,7 +71,7 @@ export function pageChunkImportFromInitialData(
       key0 !== "/api/settings/home-page" &&
       key0 !== "/api/blog/posts"
     ) {
-      return import("@/pages/ContentTypeDetail");
+      return ContentTypeDetailRoute.preload();
     }
   }
   return null;
@@ -75,9 +80,9 @@ export function pageChunkImportFromInitialData(
 export function importPublicPageChunk(
   kind: ContentRouteKind,
 ): Promise<unknown> {
-  if (kind === "database-single") return import("@/pages/DatabaseSinglePage");
-  if (kind === "content-type-detail") return import("@/pages/ContentTypeDetail");
-  return import("@/pages/page");
+  if (kind === "database-single") return DatabaseSinglePageRoute.preload();
+  if (kind === "content-type-detail") return ContentTypeDetailRoute.preload();
+  return TemplatePageRoute.preload();
 }
 
 /**

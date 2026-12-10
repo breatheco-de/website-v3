@@ -85,12 +85,14 @@ const rootEl = document.getElementById("root")!;
     // stay client-only (ClientOnly) and are intentionally not preloaded.
     const chunkLoads = resolvePublicPageChunkLoads(path, initialDataPayload);
 
-    // Await only eager/above-fold section chunks so hydrateRoot can start sooner.
-    // Below-fold sections stay in the SSR HTML (DeferredSection keeps them visible
-    // during data-ssr-hydrating) and their JS chunks idle-prefetch after hydrate.
-    const sectionPreload = preloadSectionsFromInitialData(initialDataPayload, {
-      eagerOnly: true,
-    });
+    // Await ALL section chunks (above- and below-fold) before hydrateRoot so the
+    // client's first render matches the server HTML exactly: every section resolves
+    // to its real component, never a null/placeholder from an uncached chunk.
+    // This is the single-root "full page hydration" model (Next pages-router /
+    // Gatsby). It avoids the hydration mismatch that made below-fold sections blank
+    // and visibly "rebuild" top-to-bottom. FCP/LCP come from the SSR HTML and are
+    // unaffected; this only gates when the page becomes interactive.
+    const sectionPreload = preloadSectionsFromInitialData(initialDataPayload);
 
     // Gracefully handle preload failure — hydration still proceeds but may briefly
     // flash for that route. Better than blocking hydration globally.
