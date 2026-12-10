@@ -26,6 +26,7 @@ import {
   computeFileSha,
   type PendingChange,
 } from './sync-state';
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { child } from "./logger";
 import type { ContentIndex } from "./content-index";
 import { isSharedTemplateBasename } from "./shared-layout-paths";
@@ -2702,7 +2703,7 @@ function emptyBootstrapState(): BootstrapState {
 /** Normalize contentRoot to a stable map key (relative content folder name). */
 function bootstrapStateKey(contentRoot?: string): string {
   if (!contentRoot) return getDefaultContentFolder();
-  return (path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot)
+  return toContentRootName(contentRoot)
     .replace(/\\/g, '/')
     .replace(/^\/|\/$/g, '');
 }
@@ -2777,9 +2778,9 @@ export function getBootstrapCompleteFlagPath(): string {
 
 function bootstrapFlagPath(contentRoot?: string): string {
   const folder = contentRoot
-    ? (path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot)
+    ? toContentRootName(contentRoot)
     : getDefaultContentFolder();
-  const abs = path.isAbsolute(folder) ? folder : path.join(process.cwd(), folder);
+  const abs = path.isAbsolute(folder) ? folder : path.join(getProjectRoot(), folder);
   return path.join(abs, '.bootstrap-complete');
 }
 
@@ -3215,22 +3216,18 @@ function pruneLocalFilesMissingFromRemote(
     Array.from(remotePaths).map((p) => p.replace(/\\/g, "/")),
   );
   const contentFolder = (
-    contentRoot
-      ? path.isAbsolute(contentRoot)
-        ? path.relative(process.cwd(), contentRoot)
-        : contentRoot
-      : getDefaultContentFolder()
+    contentRoot ? toContentRootName(contentRoot) : getDefaultContentFolder()
   )
     .replace(/\\/g, "/")
     .replace(/^\/+|\/+$/g, "");
-  const contentRootAbs = path.join(process.cwd(), contentFolder);
+  const contentRootAbs = path.join(getProjectRoot(), contentFolder);
   const deletedFiles: string[] = [];
 
   for (const filePath of getAllContentFiles(contentRoot)) {
     const normalized = filePath.replace(/\\/g, "/");
     if (remoteSet.has(normalized)) continue;
 
-    const fullPath = path.join(process.cwd(), normalized);
+    const fullPath = path.join(getProjectRoot(), normalized);
     try {
       if (!fs.existsSync(fullPath)) continue;
       fs.unlinkSync(fullPath);

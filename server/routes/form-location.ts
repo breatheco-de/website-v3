@@ -1,5 +1,5 @@
 import type { Express, Response } from "express";
-import path from "path";
+import { toContentRootName } from "@shared/paths";
 import { api } from "../rate-limit/api.js";
 import { getDefaultContentRoot } from "../site-config";
 import { contentIndex } from "../content-index";
@@ -57,7 +57,7 @@ export function registerFormLocationRoutes(app: Express): void {
           : [],
         author: auth.author || auth.username || "staff",
         contentRoot,
-        contentRootName: path.isAbsolute(contentRoot) ? path.relative(process.cwd(), contentRoot) : contentRoot,
+        contentRootName: toContentRootName(contentRoot),
         ci: getCI(res),
       });
       if (!result.ok) {

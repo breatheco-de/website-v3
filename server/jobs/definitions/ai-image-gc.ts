@@ -1,5 +1,6 @@
 import { Job } from "sidequest";
 import * as path from "path";
+import { toContentRootName } from "@shared/paths";
 import { MediaGallery } from "../../media-gallery";
 import {
   unregisterAiImageAndEmit,
@@ -16,9 +17,7 @@ export class AiImageGcJob extends Job {
       return { ok: true, deleted: false, reason: "invalid_payload" };
     }
 
-    const contentRootName = path.isAbsolute(contentRoot)
-      ? path.relative(process.cwd(), contentRoot)
-      : contentRoot;
+    const contentRootName = toContentRootName(contentRoot);
     const gallery = new MediaGallery(contentRootName);
     const folderName = path.basename(contentRootName);
     const result = await unregisterAiImageAndEmit({

@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import yaml from "js-yaml";
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { getSiteSqlite } from "../db";
 import { getSiteConfigs } from "../site-config";
 import { ensurePipelineDb } from "../pipeline-db/runner";
@@ -1938,14 +1939,14 @@ export function maybeEnqueueEventWebhook(
   }
 }
 
-/** Same derivation as site-manager (contentRootName = cwd-relative content folder). */
+/** Same derivation as site-manager (contentRootName relative to PROJECT_ROOT). */
 export function resolveContentRootForSite(site: string): string | null {
   try {
     for (const config of getSiteConfigs()) {
       const contentRoot = path.isAbsolute(config.contentFolder)
         ? config.contentFolder
-        : path.join(process.cwd(), config.contentFolder);
-      if (path.relative(process.cwd(), contentRoot) === site) return contentRoot;
+        : path.join(getProjectRoot(), config.contentFolder);
+      if (toContentRootName(contentRoot) === site) return contentRoot;
     }
   } catch (err) {
     log.warn({ err, site }, "[EventWebhooks] could not resolve content root");

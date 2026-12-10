@@ -1,6 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
+import { toContentRootName } from "@shared/paths";
 import type { MediaGallery } from "./media-gallery";
 import type { StorageProvider } from "./media/types";
 import type { ContentTypePreviewConfig } from "./content-types";
@@ -113,7 +114,7 @@ export class EntryPreviewManager {
 
   constructor(contentRoot: string, mediaGallery: MediaGallery) {
     this.contentRoot = contentRoot;
-    this.contentRootName = path.relative(process.cwd(), contentRoot) || path.basename(contentRoot);
+    this.contentRootName = toContentRootName(contentRoot);
     this.mediaGallery = mediaGallery;
   }
 

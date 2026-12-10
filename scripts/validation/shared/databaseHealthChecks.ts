@@ -1,4 +1,4 @@
-import * as path from "path";
+import { toContentRootName } from "@shared/paths";
 import type { DatabaseConfig } from "../../../server/database";
 import type { DbJobState } from "../../../server/db-job-state";
 import type { ValidationIssue } from "./types";
@@ -11,7 +11,7 @@ export function isAuthFetchError(message: string): boolean {
 }
 
 export function databaseConfigFilePath(contentRoot: string, dbName: string): string {
-  const rootName = path.relative(process.cwd(), contentRoot);
+  const rootName = toContentRootName(contentRoot);
   return `${rootName}/db/${dbName}/config.yml`;
 }
 

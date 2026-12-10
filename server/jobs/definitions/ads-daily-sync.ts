@@ -1,5 +1,6 @@
 import path from "path";
 import { Job } from "sidequest";
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { isGoogleConnected } from "../../ads/google-ads-days";
 import { isGa4Configured } from "../../ads/paid-detection";
 import { isMetaConnected, lastAdsRefreshStartedAt, requestAdsRefresh } from "../../ads/ads-refresh";
@@ -23,9 +24,9 @@ export function connectedAdsSites(): AdsSite[] {
   for (const config of getSiteConfigs()) {
     const contentRoot = path.isAbsolute(config.contentFolder)
       ? config.contentFolder
-      : path.join(process.cwd(), config.contentFolder);
+      : path.join(getProjectRoot(), config.contentFolder);
     if (!isMetaConnected(contentRoot) && !isGoogleConnected(contentRoot) && !isGa4Configured(contentRoot)) continue;
-    out.push({ site: path.relative(process.cwd(), contentRoot), contentRoot });
+    out.push({ site: toContentRootName(contentRoot), contentRoot });
   }
   return out;
 }

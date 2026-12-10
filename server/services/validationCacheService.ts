@@ -6,6 +6,7 @@
  */
 
 import * as fs from "fs";
+import { toContentRootName } from "@shared/paths";
 import { getDefaultContentRoot } from "../site-config";
 import * as path from "path";
 import type {
@@ -419,7 +420,7 @@ export class ValidationCacheService {
     this.contentRoot = contentRoot;
     this.archive = archive;
     this.cacheFile = path.join(contentRoot, "validation-cache.json");
-    this.contentFolder = path.relative(process.cwd(), contentRoot);
+    this.contentFolder = toContentRootName(contentRoot);
     this.loadFromDisk();
     if (this.archive) {
       void this.archive.migrateFromCompletionsOverlay(this).catch((err) => {

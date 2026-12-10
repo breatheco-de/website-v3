@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { Job } from "sidequest";
+import { toContentRootName } from "@shared/paths";
 import { ContentIndex } from "../../content-index";
 import { MediaGallery } from "../../media-gallery";
 import { DatabaseManager } from "../../database";
@@ -131,7 +132,7 @@ export class OnSaveValidationJob extends Job {
     const resource = { contentType, slug, locale };
     const writeEventId =
       payload.writeEventId ?? takePendingValidationWriteId(site, payload.entryKey) ?? undefined;
-    const contentRootName = path.relative(process.cwd(), contentRoot);
+    const contentRootName = toContentRootName(contentRoot);
     const mg = new MediaGallery(contentRootName);
     const database = new DatabaseManager(contentRoot, mg);
     const ci = new ContentIndex(contentRootName, database);
