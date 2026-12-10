@@ -1,7 +1,20 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, ChevronDown, Share2, Sparkles } from "lucide-react";
+import {
+  Bot,
+  ChevronDown,
+  ClipboardCheck,
+  FlaskConical,
+  Globe2,
+  Lightbulb,
+  Network,
+  PenLine,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import {
   IconClipboardList,
   IconFlask,
@@ -97,6 +110,27 @@ const ORCHESTRATOR_REPORTS: readonly AgentTypeId[] = ["ideator", "writer", "revi
 /** Peer types under the swarm (not under orchestrator). */
 const SWARM_PEERS: readonly AgentTypeId[] = ["auditor", "webmaster", "evaluator"];
 
+const AGENT_TYPE_ICONS: Record<AgentTypeId, LucideIcon> = {
+  ideator: Lightbulb,
+  writer: PenLine,
+  reviewer: ClipboardCheck,
+  orchestrator: Network,
+  auditor: ShieldCheck,
+  webmaster: Globe2,
+  evaluator: FlaskConical,
+};
+
+/** Theme tokens — one tint per type so the org chart reads at a glance. */
+const AGENT_TYPE_ICON_TONE: Record<AgentTypeId, string> = {
+  ideator: "border-chart-4/35 bg-chart-4/15 text-chart-4",
+  writer: "border-chart-1/35 bg-chart-1/15 text-chart-1",
+  reviewer: "border-chart-2/35 bg-chart-2/15 text-chart-2",
+  orchestrator: "border-primary/35 bg-primary/15 text-primary",
+  auditor: "border-chart-5/35 bg-chart-5/15 text-chart-5",
+  webmaster: "border-chart-3/35 bg-chart-3/15 text-chart-3",
+  evaluator: "border-status-online/35 bg-status-online/15 text-status-online",
+};
+
 function typeMatchesQuery(typeId: AgentTypeId, q: string): boolean {
   if (!q) return true;
   const type = AGENT_TYPES_BY_ID[typeId];
@@ -133,6 +167,7 @@ function TypeColumn({
   const type = AGENT_TYPES_BY_ID[typeId];
   const instances = AGENT_INSTANCES.filter((i) => i.type === typeId);
   const typeMatch = typeMatchesQuery(typeId, q);
+  const TypeIcon = AGENT_TYPE_ICONS[typeId];
 
   return (
     <Collapsible
@@ -157,6 +192,12 @@ function TypeColumn({
                 open ? "rotate-0" : "-rotate-90"
               }`}
             />
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${AGENT_TYPE_ICON_TONE[typeId]}`}
+              aria-hidden
+            >
+              <TypeIcon className="h-4 w-4" strokeWidth={1.75} />
+            </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground">{type.label}</p>
               <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
