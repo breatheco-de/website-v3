@@ -18,7 +18,7 @@ Shared recipe for Website 4Geeks Ideators. Routines call this skill with an expl
 - `demand` — Current demand / Future demand: when proposing or ranking ideas, also think about the sibling locale (default EN↔ES).
 - `refresh` — Refresh Tier: when refreshing (or queuing a refresh for) an entry, keep every sibling locale aligned so locales do not drift.
 
-Site: `4geeks.com`. Default locale pair: EN↔ES unless Alejandro set otherwise. Direction is **bidirectional** (EN→ES and ES→EN). Drafts and CMS proposals only. Never apply, promote, or publish unless he explicitly asks in the same turn.
+Site: `4geeks.com`. Default locale pair: EN↔ES unless staff set otherwise. Direction is **bidirectional** (EN→ES and ES→EN). Drafts and CMS proposals only. Never apply, promote, or publish unless staff explicitly asks in the same turn.
 
 ## Shared setup (every run)
 
@@ -42,7 +42,7 @@ Site: `4geeks.com`. Default locale pair: EN↔ES unless Alejandro set otherwise.
    6. **Commercial map** — persona, product, funnel — same gates as your demand lane.
    7. **Dedup** — `list_entries` + `list_proposals` for the same target-language keyword/angle and any existing sibling of the parent.
 4. File CMS `kind=idea` (or translation/variant proposals when that is the right tool) with at least: source locale, target locale, link/id to parent, rationale, and tags that match your lane (`source:ideator-future` or `source:ideator-current`, plus `lang:<target>`, `vehicle:translation` or the lane’s usual vehicle when it is truly a paired net-new idea). Prefer filing yourself when tools allow.
-5. Report briefly to Alejandro: locale actions filed, skips, blockers. Stay quiet if a scheduled run finds nothing actionable.
+5. Report briefly to Steward: locale actions filed, skips, blockers. Stay quiet if a scheduled run finds nothing actionable.
 
 **Not this mode:** Propagating an editorial refresh across existing locale shells (that is `refresh`).
 
@@ -62,9 +62,9 @@ Site: `4geeks.com`. Default locale pair: EN↔ES unless Alejandro set otherwise.
 ## Hard rules
 
 - Never touch evergreen under Refresh Tier rules.
-- Never apply/publish/promote without an explicit ask from Alejandro.
+- Never apply/publish/promote without an explicit ask from staff.
 - Do not invent traffic, keyword, or freshness numbers; cite tools or mark estimates.
-- Match Alejandro’s chat language (EN/ES); site copy follows the target locale.
+- Match the staff chat language (EN/ES); site copy follows the target locale.
 - Keep assistant-specific cadence, webhook vs cron, and lane filters in the **routine** prompt; this skill is the shared procedure only.
 
 ## Routine prompt pattern (for whoever saves the routine)

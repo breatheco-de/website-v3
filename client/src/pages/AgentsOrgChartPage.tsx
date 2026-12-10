@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, ChevronDown } from "lucide-react";
+import { Bot, ChevronDown, Share2, Sparkles } from "lucide-react";
 import {
   IconClipboardList,
   IconFlask,
@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -94,7 +95,7 @@ type SkillPreviewTarget = {
 /** Content-line reports: orchestrator is boss of ideator, writer, reviewer. */
 const ORCHESTRATOR_REPORTS: readonly AgentTypeId[] = ["ideator", "writer", "reviewer"];
 /** Peer types under the swarm (not under orchestrator). */
-const SWARM_PEERS: readonly AgentTypeId[] = ["auditor", "webmaster"];
+const SWARM_PEERS: readonly AgentTypeId[] = ["auditor", "webmaster", "evaluator"];
 
 function typeMatchesQuery(typeId: AgentTypeId, q: string): boolean {
   if (!q) return true;
@@ -137,9 +138,7 @@ function TypeColumn({
     <Collapsible
       open={open}
       onOpenChange={onOpenChange}
-      className={`flex flex-col gap-2 rounded-xl border bg-card p-3 ${
-        accent ? "border-primary/50 bg-primary/5" : typeMatch ? "border-border" : "border-border/40 opacity-40"
-      }`}
+      className={`flex flex-col gap-2 ${typeMatch ? "" : "opacity-40"}`}
       data-testid={`orgchart-type-${typeId}`}
     >
       <CollapsibleTrigger asChild>
@@ -192,7 +191,10 @@ function TypeColumn({
                   data-testid={`orgchart-instance-${inst.id}`}
                 >
                   <div className="flex items-start justify-between gap-1.5">
-                    <p className="text-xs font-medium leading-snug text-foreground">{inst.label}</p>
+                    <p className="flex min-w-0 items-start gap-1.5 text-xs font-medium leading-snug text-foreground">
+                      <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0">{inst.label}</span>
+                    </p>
                     {draftEmpty ? (
                       <Badge variant="outline" className="shrink-0 text-[10px] px-1 py-0">
                         draft
@@ -206,32 +208,75 @@ function TypeColumn({
                       {inst.skillPins.map((pin) => {
                         const meta = getAgentSkillMeta(pin.skillId);
                         const ready = meta?.ready !== false;
+                        const sharedBy = AGENT_INSTANCES.filter((other) =>
+                          other.skillPins.some((p) => p.skillId === pin.skillId),
+                        );
+                        const sharedCount = sharedBy.length;
+                        const isShared = sharedCount > 1;
                         return (
                           <li key={`${inst.id}-${pin.skillId}`}>
-                            <button
-                              type="button"
-                              className="w-full text-left"
-                              onClick={() =>
-                                onPreviewSkill({
-                                  skillId: pin.skillId,
-                                  type: inst.type,
-                                  version: pin.version,
-                                })
-                              }
-                              data-testid={`button-orgchart-skill-${pin.skillId}`}
+                            <div
+                              className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] leading-tight ${
+                                ready
+                                  ? "border-border/80 text-muted-foreground"
+                                  : "border-dashed border-amber-500/50 text-amber-700 dark:text-amber-400"
+                              }`}
                             >
-                              <span
-                                className={`block truncate rounded border px-1.5 py-0.5 font-mono text-[10px] leading-tight hover:bg-accent ${
-                                  ready
-                                    ? "border-border/80 text-muted-foreground"
-                                    : "border-dashed border-amber-500/50 text-amber-700 dark:text-amber-400"
-                                }`}
+                              <button
+                                type="button"
+                                className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-foreground"
+                                onClick={() =>
+                                  onPreviewSkill({
+                                    skillId: pin.skillId,
+                                    type: inst.type,
+                                    version: pin.version,
+                                  })
+                                }
                                 title={`${pin.skillId}@${pin.version}${ready ? "" : " (draft)"}`}
+                                data-testid={`button-orgchart-skill-${pin.skillId}`}
                               >
-                                {pin.skillId}@{pin.version}
-                                {!ready ? " · draft" : ""}
-                              </span>
-                            </button>
+                                <Sparkles className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
+                                <span className="min-w-0 truncate">
+                                  {pin.skillId}@{pin.version}
+                                  {!ready ? " · draft" : ""}
+                                </span>
+                              </button>
+                              {isShared ? (
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <button
+                                      type="button"
+                                      className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                                      aria-label={`Shared by ${sharedCount} agents`}
+                                      data-testid={`button-orgchart-skill-shared-${pin.skillId}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <Share2 className="h-3 w-3 opacity-70" aria-hidden />
+                                    </button>
+                                  </PopoverTrigger>
+                                  <PopoverContent
+                                    align="end"
+                                    className="w-56 space-y-2 p-3"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <p className="text-xs font-medium text-foreground">
+                                      Shared by {sharedCount} agents
+                                    </p>
+                                    <ul className="space-y-1">
+                                      {sharedBy.map((agent) => (
+                                        <li
+                                          key={agent.id}
+                                          className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                                        >
+                                          <Bot className="h-3 w-3 shrink-0" aria-hidden />
+                                          <span className="min-w-0 truncate">{agent.label}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </PopoverContent>
+                                </Popover>
+                              ) : null}
+                            </div>
                           </li>
                         );
                       })}
@@ -279,12 +324,6 @@ function TypesOrgChart({
 
   return (
     <div className="space-y-3" data-testid="agents-types-orgchart">
-      <div className="mx-auto w-full max-w-3xl space-y-3 rounded-lg border border-primary/40 bg-primary/10 px-4 py-3">
-        <div className="text-center text-sm font-semibold text-foreground">Agent Swarm</div>
-        <SwarmOrchestratorLogos />
-      </div>
-      <div className="mx-auto h-4 w-px bg-border" aria-hidden />
-
       <div className="mx-auto w-full max-w-md">
         <TypeColumn
           typeId="orchestrator"
@@ -399,7 +438,7 @@ function SwarmOrchestratorLogos() {
   const agentId = ORCHESTRATOR_LOGO_CYCLE[index]!;
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2"
       data-testid="swarm-orchestrator-logos"
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -408,7 +447,7 @@ function SwarmOrchestratorLogos() {
         </div>
         <p className="min-w-0 text-xs text-muted-foreground">{formatAgentLabel(agentId)}</p>
       </div>
-      <p className="max-w-xl text-xs leading-relaxed text-muted-foreground sm:text-right">
+      <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
         Run the swarm in any persistent agent app you already use — ChatGPT, Claude, Claude Code, Grok,
         Grok bot, and most other popular labs.
       </p>
@@ -443,6 +482,10 @@ function SkillPreviewDialog({
   });
 
   const markdown = typeof data === "string" ? data : "";
+  const sharedBy = AGENT_INSTANCES.filter((inst) =>
+    inst.skillPins.some((pin) => pin.skillId === skillId),
+  );
+  const sharedCount = sharedBy.length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -451,6 +494,13 @@ function SkillPreviewDialog({
           <DialogTitle className="font-mono text-sm">
             {skillId}@{version}
           </DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground">
+            {sharedCount === 0
+              ? "No agents share this skill yet."
+              : sharedCount === 1
+                ? "1 agent shares this skill."
+                : `${sharedCount} agents share this skill.`}
+          </DialogDescription>
         </DialogHeader>
         <div className="overflow-y-auto flex-1 min-h-0 rounded-md border bg-muted/30 p-4">
           {isLoading ? (
@@ -495,11 +545,14 @@ function OrgChartPanel() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Orchestrator sits above Ideator, Writer, and Reviewer. Auditor and Webmaster sit under the
-            swarm as peers. Expand a type for instances and pinned skills — click a skill to preview
-            (logged-in only). MCP roles are separate. Draft means not confirmed yet.
-          </p>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Orchestrator sits above Ideator, Writer, and Reviewer. Auditor and Webmaster sit under the
+              swarm as peers. Expand a type for instances and pinned skills — click a skill to preview
+              (logged-in only). MCP roles are separate. Draft means not confirmed yet.
+            </p>
+            <SwarmOrchestratorLogos />
+          </div>
           <TypesOrgChart highlight={skillQuery} onPreviewSkill={setPreview} />
         </CardContent>
       </Card>

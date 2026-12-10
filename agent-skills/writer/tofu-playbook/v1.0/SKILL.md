@@ -18,11 +18,11 @@ Stage: **awareness**. Readers often don't know 4Geeks yet. They need a clear ans
 
 ## Trigger (routine / chat owns the wake)
 
-Valid starts: webhook / queue pick for approved `funnel:tofu` with no open edits on the same `implements_proposal_id`, or Alejandro naming an idea id. Stay quiet on a scheduled run when the queue is empty.
+Valid starts: webhook / queue pick for approved `funnel:tofu` with no open edits on the same `implements_proposal_id`, or staff naming an idea id. Stay quiet on a scheduled run when the queue is empty.
 
 ## Sanity check (not reclassification)
 
-Confirm `funnel:tofu`. Heavy comparison / "which path" → mofu; enroll-ready objection / ROI → bofu. Miscast → stop and tell Alejandro / Proposal Reviewer; do not silently relabel.
+Confirm `funnel:tofu`. Heavy comparison / "which path" → mofu; enroll-ready objection / ROI → bofu. Miscast → stop and tell Steward / Proposal Reviewer; do not silently relabel.
 
 ## Brief
 
@@ -30,14 +30,14 @@ From full idea detail: slug, locale, vehicle, target keyword, linked product, an
 
 ## Keyword
 
-**Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Alejandro, 2026-12-03: pay for each keyword once). Prefer the exact phrasing people search (definition / how-to / guide shapes). If volume died or intent shifted away from awareness, flag before drafting.
+**Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Steward, 2026-12-03: pay for each keyword once). Prefer the exact phrasing people search (definition / how-to / guide shapes). If volume died or intent shifted away from awareness, flag before drafting.
 
 ## Lane craft
 
 **Reader-first explainer:**
 1. Answer the search question early (first screen / P1).
 2. Structure for scan + Google / AI Overviews (clear H2s, definitions on first use).
-3. Soft CTA only — point to a relevant 4Geeks resource or product without pressure ("explore the syllabus," "see how the program works"). No "apply now" / enroll-hard language unless Alejandro overrides.
+3. Soft CTA only — point to a relevant 4Geeks resource or product without pressure ("explore the syllabus," "see how the program works"). No "apply now" / enroll-hard language unless staff overrides.
 4. No outcome-stat stacking (hire rates, salary lifts) — that is BOFU territory. If a number is essential and verified in the brief, use once with source; otherwise FACT NEEDED or skip.
 
 **Vocabulary:** beginner-appropriate for the persona. Define jargon in the same sentence the first time. Don't assume prior bootcamp or ML knowledge unless the idea's persona is technical.

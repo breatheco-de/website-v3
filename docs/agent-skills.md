@@ -69,6 +69,22 @@ Stewards can emit a notify after a release via `POST /api/admin/agent-skills/not
 
 On notify: curl pins → download bundle → apply atomically locally; backoff if rate-limited.
 
+## Chief of staff — swarm webhook self-registration
+
+The **skills-read** Bearer (same token as skill downloads / chief orders) may register wake-up hooks without a staff session:
+
+| Method | Path |
+|--------|------|
+| GET | `/api/agent-swarm/event-webhooks` |
+| PUT | `/api/agent-swarm/event-webhooks/:eventType/:hookId` |
+| DELETE | `/api/agent-swarm/event-webhooks/:eventType/:hookId` |
+
+**Allowlisted event types only:** `agent_skill_pins_changed`, `proposal_review_requested`, `proposal_created`.
+
+**Hook ids** must match `swarm-*` (e.g. `swarm-cos-pins`). Staff hooks on the same events are never changed. Filters and throttle fields follow the same rules as the staff Webhooks UI.
+
+Saves use the normal content auto-sync pipeline with author `agent` (same as other agent writes). Never put the Bearer token in webhook payloads.
+
 ## Registry
 
 - Types / instances / pins: `shared/agent-types.ts`

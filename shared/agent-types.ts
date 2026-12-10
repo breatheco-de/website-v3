@@ -11,6 +11,7 @@ export const AGENT_TYPE_IDS = [
   "orchestrator",
   "auditor",
   "webmaster",
+  "evaluator",
 ] as const;
 
 export type AgentTypeId = (typeof AGENT_TYPE_IDS)[number];
@@ -86,6 +87,13 @@ export const AGENT_TYPES_BY_ID: Record<AgentTypeId, AgentTypeDef> = {
     label: "Webmaster",
     description: "Site structure and technical SEO ops (skills TBD).",
     group: "Site Structure & SEO",
+  },
+  evaluator: {
+    id: "evaluator",
+    label: "Evaluator",
+    description:
+      "Runs caxton-evals for any swarm agent that has tasks (Writer first; more skills later), ingests to Agents → Evals, reports pass/fail. Does not write CMS content.",
+    group: "Evals",
   },
 };
 
@@ -189,6 +197,13 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     version: "v1.0",
     ready: true,
   },
+  {
+    skillId: "evaluator-core",
+    type: "evaluator",
+    label: "4geeks.com evaluator",
+    version: "v1.0",
+    ready: true,
+  },
 ] as const;
 
 const WRITER_SHARED: AgentSkillPin[] = [
@@ -282,6 +297,12 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     type: "webmaster",
     label: "Webmaster",
     skillPins: [],
+  },
+  {
+    id: "evaluator-caxton",
+    type: "evaluator",
+    label: "Evaluator: Caxton",
+    skillPins: [{ skillId: "evaluator-core", version: "v1.0" }],
   },
 ] as const;
 

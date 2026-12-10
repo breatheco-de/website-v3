@@ -1,7 +1,7 @@
 ---
 name: Readable proposal review report
 description: >-
-  Use when writing or rewriting English proposal-review reports for Alejandro
+  Use when writing or rewriting English proposal-review reports for staff
   after a 4geeks.com CMS review batch.
 version: v1.0
 agent_type: reviewer

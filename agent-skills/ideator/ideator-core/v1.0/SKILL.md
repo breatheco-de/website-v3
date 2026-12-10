@@ -14,7 +14,7 @@ skill_id: ideator-core
 
 Shared spine for **any** 4geeks.com agent whose job is to find content opportunities and file them as CMS **idea** proposals. Routines stay thin: call this skill, then only the lane-specific delta (sources, gates, tags, cadence).
 
-Site: `4geeks.com`. Default: proposals only — never apply, accept, promote, or publish unless Alejandro explicitly asks in the same turn.
+Site: `4geeks.com`. Default: proposals only — never apply, accept, promote, or publish unless staff explicitly asks in the same turn.
 
 If this skill and a live MCP payload disagree, **trust the payload** and mention the mismatch.
 
@@ -30,7 +30,7 @@ Research opportunities your routine defines, justify them with real MCP/research
 2. Once per run: `bootstrap_agent` with `site: "4geeks.com"` (retry without heavy skill/changelog blob if YAML fails). Later bootstraps: use the server’s knobs to skip re-downloading skill content when you already have the version.
 3. Read caps / blockers / allowed tools (`get_current_user` or bootstrap equivalent). Write overlay off or missing `proposals_create` → stop and report; do not fake proposes with other tools.
 4. Start or resume `agent_session` with exact model `grokbot/<this-bot-slug>/<underlying-model>` from your profile. Pass `agent_session_id` on every mutate.
-5. Discover **live** tool schemas each run. Prefer the proposals + research tools your connector lists. Missing tool → tell Alejandro (reconnect/role); never invent endpoints.
+5. Discover **live** tool schemas each run. Prefer the proposals + research tools your connector lists. Missing tool → tell Steward (reconnect/role); never invent endpoints.
 
 ## 3. How to read the MCP
 
@@ -38,7 +38,7 @@ Research opportunities your routine defines, justify them with real MCP/research
 - **`next_actions`** — what to do next. Finish **required** before claiming done; do **recommended** or say why skipped; **optional** is judgment.
 - **`discovery_path`** — optional homework to deepen context **before** you choose among `next_actions`. Not a gate; skipping is allowed.
 - **`review_context`** — on open/partial proposal **detail** only. Use it when reading your filings or related open ideas; do not treat list-row snapshots as enough to decide.
-- Gates / `confirm_*` — only confirm what Alejandro already authorized this turn; else ask or leave unset.
+- Gates / `confirm_*` — only confirm what staff already authorized this turn; else ask or leave unset.
 - Refuse / `code` + `details` + `next_actions` — change inputs; never retry the identical failing call.
 - Depth packs: open `explain_site` with the `topic` / `subtopic` the payload names (especially `proposals` → reading, situations, idea-opportunity-harm, existing-demand, broken-url, translations). Do not paste those playbooks into memory.
 
@@ -74,15 +74,15 @@ Lane filters (volume/KD floors, HN/X sources, fast/medium refresh only, evergree
 
 ## 7. Blocked ideas flow
 
-Use when the orchestrator (or Alejandro) tells you one of **your own** open `kind=idea` proposals has blockers. Fixing the idea is your job; the blocker is feedback, not a rejection.
+Use when the Orchestrator (or Steward) tells you one of **your own** open `kind=idea` proposals has blockers. Fixing the idea is your job; the blocker is feedback, not a rejection.
 
 1. Bootstrap and session as in section 2.
 2. `list_proposals` for your open ideas (filter to your lane's source tag) that have blockers. Open each one's detail and read the **exact blocker text** and `review_context`. None have blockers → end silently.
 3. Fix each per its blocker, with real data only: re-check volume/competition/entries with the tools you actually have, correct the summary, tags, locale or related entries, and answer the blocker in a session note. Refile with `supersedes` only when the idea can't be fixed in place. Never duplicate an existing proposal.
-4. Skip ideas the routine or Alejandro parked, and anything escalated or staff-deleted.
-5. A blocker that needs a decision only Alejandro can make, or a number you can't measure: don't guess. Say so in your chat with the proposal id and the blocker.
+4. Skip ideas the routine or Steward parked, and anything escalated or staff-deleted.
+5. A blocker that needs a decision only Steward can make, or a number you can't measure: don't guess. Say so in your chat with the proposal id and the blocker.
 6. If a fix touches a sibling locale, run locale follow-up in the mode your routine names.
-7. Never apply, accept, publish, or withdraw. Notify Alejandro only when something needs his decision or you fixed something; otherwise stay quiet.
+7. Never apply, accept, publish, or withdraw. Notify Steward only when something needs a staff decision or you fixed something; otherwise stay quiet.
 8. **Notify the reviewer.** After fixing any blocker, message the teammate **Proposal Reviewer · 4Geeks.com** directly (agent message, priority true, never a webhook), once per run: each proposal id, the blocker it answered, and one line on what changed, so it re-reviews. Skip if nothing was fixed.
 
 ## Routine prompt pattern

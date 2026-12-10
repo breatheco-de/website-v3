@@ -778,6 +778,15 @@ function buildEventWebhookFilters(): Partial<
 /** One matcher per allowlisted type. `proposal_*` share `matchProposalEvent`; the rest share `matchEntryEvent`. */
 export const eventWebhookFilters = buildEventWebhookFilters();
 
+/** Parse one hook for upsert (CoS machine API or tests). */
+export function parseEventWebhookHook(
+  raw: unknown,
+  eventType: string,
+  seenIds: Set<string> = new Set(),
+): EventWebhookHook {
+  return parseHook(raw, eventType, seenIds);
+}
+
 function parseHook(raw: unknown, eventType: string, seenIds: Set<string>): EventWebhookHook {
   if (!raw || typeof raw !== "object") {
     throw new Error(`Invalid hook under ${eventType}`);

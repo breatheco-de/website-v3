@@ -9,8 +9,8 @@ import {
 } from "./agent-types.js";
 
 describe("agent-types registry", () => {
-  it("has six types", () => {
-    expect(AGENT_TYPE_IDS).toHaveLength(6);
+  it("has seven types", () => {
+    expect(AGENT_TYPE_IDS).toHaveLength(7);
   });
 
   it("instance pins validate", () => {

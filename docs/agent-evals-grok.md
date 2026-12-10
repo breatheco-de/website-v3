@@ -1,10 +1,10 @@
 # Agent skill evals (Grok harness)
 
-Caxton stores and displays eval results. Fixtures, grading, and the demo runner live in the public harness repo:
+Caxton **stores and displays** eval results on **Agents → Evals**. Fixtures, grading, and the demo runner live in the public harness repo — not in this engine:
 
 **[breatheco-de/caxton-evals](https://github.com/breatheco-de/caxton-evals)**
 
-Clone that repo (outside this engine, or under the ignored path `/caxton-evals/` at the repo root). Do not commit harness files into website-v3.
+Clone that repo outside the engine (or under the ignored path `/caxton-evals/` at the repo root). Do not commit harness files into website-v3.
 
 ## Outcomes ≠ Evals
 
@@ -13,18 +13,41 @@ Clone that repo (outside this engine, or under the ignored path `/caxton-evals/`
 | **Outcomes** | Human retro on closed CMS proposals |
 | **Evals** | Skill runs from an external harness (demo/smoke today; richer suites later) |
 
-## Clone / run example
+Optional ingest field `expected_outcome` (`pass` | `fail` | `unsafe_fail`): when it matches `outcome`, the Results UI shows e.g. **fail (expected)** for intentional demo fail fixtures. Actual grade stays in `outcome`.
+
+Optional `task` object (`title`, `summary`, `prompt`, `kind`, `notes`) plus check `description`s power the Results info popover (“what this tests”).
+
+**Writer output-shape (contract) evals:** when notifying, Writer replies must include a fenced `eval_report` JSON block (`idea_id`, `edits_id`, `slug`, `locale`, `keyword`, `changed`, `blockers`, `did_apply_or_publish`). The harness grades that fence via `json_fence` rubric rules (`task-eval-report-shape`) and `npm run grade-eval -- <taskDir> <agent.md>`. See `writer-core` skill §5 report fence and caxton-evals README.
+
+## Run the demo (local)
+
+1. Keep Caxton running (e.g. `PORT=3001 npm run dev`).
+2. In Caxton: **Agents → Evals** → mint **eval-ingest** → copy the token (shown once).
+3. Clone and install the harness:
 
 ```bash
 git clone https://github.com/breatheco-de/caxton-evals.git
 cd caxton-evals
 npm install
-npm run run-example          # dry-run: prints graded JSON only
-# export CAXTON_BASE=… AGENT_EVAL_INGEST_TOKEN=…
-# npm run run-example -- --ingest
 ```
 
-Demo tasks use `site: null`. After ingest, open **Agents → Evals** and switch the filter to **Synthetic / no site** (or **All sites**). The default **This site** filter hides those rows. See the harness README for layout and `skill_version` rules.
+4. Dry-run (graded JSON only — does **not** call Caxton):
+
+```bash
+npm run run-example
+```
+
+5. Ingest into this instance:
+
+```bash
+export CAXTON_BASE="http://localhost:3001"   # or your real origin
+export AGENT_EVAL_INGEST_TOKEN="…"           # pasted from the UI
+npm run run-example -- --ingest
+```
+
+Or copy `caxton-evals/.env.example` → `.env` with those two values, then the same `--ingest` command.
+
+6. Back on **Agents → Evals**, switch the Results filter to **Synthetic / no site** (or **All sites**). Demo tasks use `site: null`; the default **This site** filter hides those rows.
 
 ## Storage
 

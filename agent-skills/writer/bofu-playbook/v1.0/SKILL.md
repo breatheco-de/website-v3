@@ -20,13 +20,13 @@ Stage: **decision**. Readers are close to enrolling and need their remaining obj
 
 ## Trigger (routine / chat owns the wake)
 
-Valid starts: webhook with idea id, hourly queue pick for approved `funnel:bofu` with no open edits on the same `implements_proposal_id`, or Alejandro naming an idea id. Stay quiet on a scheduled run when the queue is empty.
+Valid starts: webhook with idea id, hourly queue pick for approved `funnel:bofu` with no open edits on the same `implements_proposal_id`, or staff naming an idea id. Stay quiet on a scheduled run when the queue is empty.
 
 Also pick up approved ideas tagged `route:writer` from Auditor: Landings when they are decision/landing work — same queue, same tags below.
 
 ## Sanity check (not reclassification)
 
-Confirm `funnel:bofu` (or idea funnel stage = decision). If the piece is still mostly educational or consideration-stage, stop — tell Alejandro and Proposal Reviewer; do not silently relabel.
+Confirm `funnel:bofu` (or idea funnel stage = decision). If the piece is still mostly educational or consideration-stage, stop — tell Steward and Proposal Reviewer; do not silently relabel.
 
 Workshops are **out by default** (event/awareness). Draft a workshop only if the approved idea explicitly marks decision stage.
 
@@ -36,7 +36,7 @@ From full idea detail: slug, locale, vehicle, target keyword, linked product, co
 
 ## Keyword
 
-When the idea is search-led: **Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Alejandro, 2026-12-03: pay for each keyword once). BOFU terms are often objection-shaped ("is X worth it", "X cost", "X reviews"). For pure Ads landings with no organic keyword brief, skip inventing one — use the idea's paid intent instead.
+When the idea is search-led: **Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Steward, 2026-12-03: pay for each keyword once). BOFU terms are often objection-shaped ("is X worth it", "X cost", "X reviews"). For pure Ads landings with no organic keyword brief, skip inventing one — use the idea's paid intent instead.
 
 ## Lane craft (all BOFU)
 

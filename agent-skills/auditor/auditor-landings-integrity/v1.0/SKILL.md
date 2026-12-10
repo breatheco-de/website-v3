@@ -52,7 +52,7 @@ Policy for siblings (state in the idea brief; do not apply yourself):
 
 ## Pass shape (v1)
 
-1. Prefer **ES first** when Alejandro asks for an inventory pass.
+1. Prefer **ES first** when staff asks for an inventory pass.
 2. For each landing: resolve market → run checklist (copy country leaks, truth vs `_product.yml`, hidden fields / `default_country`) → dedup.
 3. **Dedup:** before filing, `list_proposals` for an open idea on the same slug+locale with `source:landing-auditor` (or equivalent); join/update instead of duplicating.
 4. File `kind=idea`, `vehicle:refresh`, tags below. Summary = human pitch + severity + route + evidence (quotes of bad strings, product field mismatches). No proposed YAML dump in summary.
@@ -84,4 +84,4 @@ Scanned count, % fail, filed (ids + severity + route + slug), skipped (dedup), b
 - Tempted to draft landing body or edit hidden fields yourself → stop; route instead.
 - Tempted to create `market.yml` or a new surface taxonomy → don't.
 - Caps / missing `proposals_create` → stop and report.
-- Layer 5–6 taste rubrics → out of v1; do not expand scope without Alejandro.
+- Layer 5–6 taste rubrics → out of v1; do not expand scope without Steward approval.
