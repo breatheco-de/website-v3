@@ -248,8 +248,10 @@ import { pagePreviewQuery, verifyPagePreviewToken } from "../entry-preview-captu
 import { loadPagePreviewData, pagePreviewSourceFromQuery } from "../design/page-preview";
 import {
   getRenderReviewJob,
+  healReviewIndexFromJob,
   renderReviewImage,
   renderReviewUnavailableReason,
+  resolveRenderReviewSiteId,
   startRenderReview,
 } from "../design/render-review";
 import { reviewFreshness } from "../design/review-freshness";
@@ -270,6 +272,14 @@ function getContentRoot(res: Response): string {
 function getContentRootName(res: Response): string {
   const cr = getContentRoot(res);
   return path.isAbsolute(cr) ? path.relative(process.cwd(), cr) : cr;
+}
+
+function renderReviewSiteId(res: Response): string {
+  const site = res.locals.site as { contentRootName?: string } | undefined;
+  return resolveRenderReviewSiteId({
+    contentRootName: site?.contentRootName,
+    contentRoot: getContentRoot(res),
+  });
 }
 
 export function registerComponentsRoutes(app: Express): void {
@@ -391,12 +401,13 @@ export function registerComponentsRoutes(app: Express): void {
     const viewports = Array.isArray(req.body?.viewports)
       ? (req.body.viewports as unknown[]).filter((v): v is "desktop" | "mobile" => v === "desktop" || v === "mobile")
       : undefined;
+    const siteId = renderReviewSiteId(res);
     const job = startRenderReview({
-      site: getContentRootName(res),
+      site: siteId,
       source,
       viewports,
       contentRoot,
-      contentFolder: getContentRootName(res),
+      contentFolder: siteId,
       ci: getCI(res),
       cache: site?.validationCache ?? getValidationCacheService(),
     });
@@ -410,7 +421,7 @@ export function registerComponentsRoutes(app: Express): void {
       res.status(400).json({ error: "Pass content_type, slug, locale (+ variant)" });
       return;
     }
-    res.json(await reviewFreshness(getCI(res), getContentRootName(res), source));
+    res.json(await reviewFreshness(getCI(res), renderReviewSiteId(res), source));
   });
 
   app.get("/api/render-reviews/:id", async (req, res) => {
@@ -419,6 +430,13 @@ export function registerComponentsRoutes(app: Express): void {
     if (!job) {
       res.status(404).json({ status: "not_found", error: "Review job not found (expired or lost on redeploy)" });
       return;
+    }
+    if (job.status === "completed" && job.source?.source === "entry") {
+      try {
+        healReviewIndexFromJob(renderReviewSiteId(res), job);
+      } catch (err) {
+        log.warn({ err, jobId: job.id }, "[render-review] index heal failed");
+      }
     }
     res.json(job);
   });

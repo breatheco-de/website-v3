@@ -88,7 +88,9 @@ export default function PrivatePreview() {
   
   const contentType = params.contentType!;
   const slug = params.slug;
-  const variant = searchParams.get("variant");
+  // Public pages / agent links use force_variant; private preview historically used variant.
+  const variant =
+    searchParams.get("force_variant") ?? searchParams.get("variant");
   const version = searchParams.get("version");
   const locale = searchParams.get("locale") || "en";
   

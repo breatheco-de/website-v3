@@ -258,6 +258,8 @@ import { registerAiRoutes } from "./ai";
 import { registerValidationRoutes } from "./validation";
 import { registerProposalRoutes } from "./proposals";
 import { registerEventWebhookRoutes } from "./event-webhooks";
+import { registerAgentSkillsRoutes } from "./agent-skills";
+import { registerAgentEvalsRoutes } from "./agent-evals";
 import { registerEcommerceRoutes } from "./ecommerce";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerFunnelRoutes } from "./funnel";
@@ -365,6 +367,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerValidationRoutes(app);
   registerProposalRoutes(app);
   registerEventWebhookRoutes(app);
+  registerAgentSkillsRoutes(app);
+  registerAgentEvalsRoutes(app);
   registerEcommerceRoutes(app);
   registerAnalyticsRoutes(app);
   registerFunnelRoutes(app);

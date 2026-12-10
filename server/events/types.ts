@@ -75,6 +75,7 @@ export const EVENT_TYPES = [
   "proposal_co_author_edit",
   "proposal_deleted",
   "lead_delivery_failed",
+  "agent_skill_pins_changed",
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -166,6 +167,7 @@ export const EVENT_TYPE_META: Record<EventType, EventTypeMeta> = {
   proposal_co_author_edit: { outbox: "audit", affectsWriteGeneration: false },
   proposal_deleted: { outbox: "audit", affectsWriteGeneration: false },
   lead_delivery_failed: { outbox: "audit", affectsWriteGeneration: false },
+  agent_skill_pins_changed: { outbox: "audit", affectsWriteGeneration: false },
 };
 
 export function isOutboxDispatchable(type: EventType): boolean {

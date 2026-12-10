@@ -23,7 +23,7 @@ describe("variableUsagePathToStaffHref", () => {
   it("maps draft locale files", () => {
     expect(
       variableUsagePathToStaffHref("site_4geeks-com/pages/home/draft.es.yml", resolve),
-    ).toBe("/private/preview/page/home?locale=es");
+    ).toBe("/private/preview/page/home?locale=es&force_variant=draft");
   });
 
   it("maps variant locale files", () => {
@@ -31,7 +31,7 @@ describe("variableUsagePathToStaffHref", () => {
       variableUsagePathToStaffHref(
         "site_4geeks-com/landings/campaign/alt-hero.en.yml",
       ),
-    ).toBe("/private/preview/landings/campaign?locale=en&variant=alt-hero");
+    ).toBe("/private/preview/landings/campaign?locale=en&force_variant=alt-hero");
   });
 
   it("maps shared template to type manage", () => {
