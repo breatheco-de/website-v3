@@ -103,8 +103,8 @@ curl -fsSL -X POST "$BASE/api/admin/agent-evals/ingest" \
 ## Recommended Grok flow
 
 1. On `agent_skill_pins_changed` (or poll pins): download **bundles** with skills-read; apply atomically; backoff on rate limits.
-2. Coordinator runs candidate bots against fixtures (synthetic today; site-scoped later).
-3. Grader / reporter POSTs results with eval-ingest token, including `site` when applicable (`null` for synthetic).
-4. Staff view results on Agents → Evals (view only); use the Synthetic filter for demo ingest.
+2. **Orchestrator** (`orchestrator-core` v1.1+) **commissions** a formal grade: agent, skill, task, pinned `skill_version`, and a **frozen candidate path** (Writer produced once — e.g. notify + `eval_report` dump). Smoke/fixtures need no Writer.
+3. **Evaluator** runs `grade-eval` (or `run-example` for smoke) and POSTs with eval-ingest, including `site` when applicable (`null` for synthetic). It does not ask staff for paste and does not ask Writer to regenerate mid-eval.
+4. Evaluator reports pass/fail to the graded agent(s) and Orchestrator. Staff view results on Agents → Evals (view only); use the Synthetic filter for demo ingest.
 
 Optional Coordinator fan-out of skill refreshes to other bots is Grok-only.

@@ -56,6 +56,13 @@ build {
     inline = ["cloud-init status --wait || true"]
   }
 
+  # SCP needs destination dirs to exist before uploading a directory tree.
+  provisioner "shell" {
+    inline = [
+      "mkdir -p /opt/caxton-bundle /tmp/caxton-starter",
+    ]
+  }
+
   provisioner "file" {
     source      = "files/etc/"
     destination = "/etc/"

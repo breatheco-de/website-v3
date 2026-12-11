@@ -44,6 +44,7 @@ Bold choices: write-and-return agent swarm with outbox coalesce/leases; 1 person
 
 - Staff edit on the live page; agents mutate via MCP with the same validators.
 - Swarm roles are propose-heavy; publish/apply stays four-eyes where policy says so.
+- Formal skill evals: Orchestrator (`orchestrator-core` v1.1+) commissions a frozen candidate; Evaluator (`evaluator-core` v1.2+) runs `caxton-evals` only (no mid-eval Writer regenerate; no staff paste default); results land on Agents → Evals.
 - Product audience on site offers is product-owned (see [product.md](product.md) for **Caxton-the-CMS** GTM personas—separate from site program personas).
 
 ---

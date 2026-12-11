@@ -173,7 +173,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "orchestrator-core",
     type: "orchestrator",
     label: "4geeks.com orchestrator",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
@@ -201,7 +201,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "evaluator-core",
     type: "evaluator",
     label: "4geeks.com evaluator",
-    version: "v1.1",
+    version: "v1.2",
     ready: true,
   },
 ] as const;
@@ -276,7 +276,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     type: "orchestrator",
     label: "4G CMS",
     skillPins: [
-      { skillId: "orchestrator-core", version: "v1.0" },
+      { skillId: "orchestrator-core", version: "v1.1" },
       { skillId: "daily-content-agent-report", version: "v1.0" },
     ],
   },
@@ -302,7 +302,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     id: "evaluator-caxton",
     type: "evaluator",
     label: "Evaluator: Caxton",
-    skillPins: [{ skillId: "evaluator-core", version: "v1.1" }],
+    skillPins: [{ skillId: "evaluator-core", version: "v1.2" }],
   },
 ] as const;
 
