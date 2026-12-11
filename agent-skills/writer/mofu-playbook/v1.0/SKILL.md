@@ -17,11 +17,11 @@ Stage: **consideration**. Readers already know AI training / 4Geeks exists and a
 
 ## Trigger (routine / chat owns the wake)
 
-Typical: Proposal Reviewer (or Alejandro) dispatches an approved `funnel:mofu` idea id. Do not invent a queue scrape unless your routine says so.
+Typical: Proposal Reviewer (or Steward) dispatches an approved `funnel:mofu` idea id. Do not invent a queue scrape unless your routine says so.
 
 ## Sanity check (not reclassification)
 
-Confirm `funnel:mofu`. Pure definition → tofu; clear enroll-ready objection piece → bofu. Miscast → stop and tell Alejandro / Proposal Reviewer; do not silently relabel.
+Confirm `funnel:mofu`. Pure definition → tofu; clear enroll-ready objection piece → bofu. Miscast → stop and tell Steward / Proposal Reviewer; do not silently relabel.
 
 ## Brief
 
@@ -29,7 +29,7 @@ From full idea detail: slug, locale, vehicle, target keyword, linked product, an
 
 ## Keyword
 
-**Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Alejandro, 2026-12-03: pay for each keyword once). For `vs` ideas, confirm real comparison phrasing ("X vs Y"), not a soft paraphrase. Dead or shifted keyword → flag before drafting.
+**Keyword data, once:** the idea already carries the Ideator's research (`idea_seo_target`: volume, KD, market, with date/source). Reuse it; do not re-query. Run OpenRush `inspect_keyword` only when that data is missing, older than 30 days, or the CMS marks it stale / may_not_be_recent (Steward, 2026-12-03: pay for each keyword once). For `vs` ideas, confirm real comparison phrasing ("X vs Y"), not a soft paraphrase. Dead or shifted keyword → flag before drafting.
 
 ## Lane craft
 

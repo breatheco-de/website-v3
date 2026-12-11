@@ -32,6 +32,7 @@
     "check:api-rate": "tsx scripts/check-api-rate-policy.ts",
     "check:section-spacing": "tsx scripts/section-spacing/check.ts",
     "content:pull": "tsx scripts/content-pull.ts",
+    "cloud:content": "bash scripts/cloud-content-setup.sh",
     "fixtures:refresh-ci": "tsx scripts/refresh-ci-fixture.ts",
     "ensure:registry": "tsx scripts/ensure-registry.ts",
     "schema:sync": "tsx scripts/schema-sync/sync-schemas.ts",

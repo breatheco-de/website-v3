@@ -3,6 +3,13 @@ import { api } from "../rate-limit/api";
 import { requireAnyCapability } from "./_helpers";
 import type { SiteContext } from "../site-manager";
 import { markFileAsModified } from "../sync-state";
+import { COS_EVENT_WEBHOOK_ALLOWLIST } from "@shared/cos-event-webhooks";
+import { extractBearer, verifyMachineToken } from "../agent-machine-tokens";
+import {
+  deleteCosSwarmEventWebhook,
+  listCosSwarmEventWebhooks,
+  upsertCosSwarmEventWebhook,
+} from "../agent-swarm/event-webhooks-cos";
 import {
   EVENT_WEBHOOK_ALLOWLIST,
   EVENT_WEBHOOK_DELIVERY_RETENTION_MS,
@@ -82,6 +89,7 @@ function summarizeConfig(site: string, contentRoot: string) {
       config: { version: 1 as const, subscriptions: {} },
       pending: {},
       allowlist: [...EVENT_WEBHOOK_ALLOWLIST],
+      agent_configurable_event_types: [...COS_EVENT_WEBHOOK_ALLOWLIST],
       filter_keys: filterKeysByType(),
       enabled_hook_count: 0,
       last_delivery: null as ReturnType<typeof listDeliveries>[number] | null,
@@ -100,12 +108,22 @@ function summarizeConfig(site: string, contentRoot: string) {
     config: redactEventWebhookConfigForStaff(config),
     pending,
     allowlist: [...EVENT_WEBHOOK_ALLOWLIST],
+    agent_configurable_event_types: [...COS_EVENT_WEBHOOK_ALLOWLIST],
     filter_keys: filterKeysByType(),
     enabled_hook_count: enabled,
     last_delivery: deliveries[0] ?? null,
     file: EVENT_WEBHOOK_FILE,
     site,
   };
+}
+
+function requireSkillsReadBearer(req: Request, res: Response): boolean {
+  const bearer = extractBearer(req);
+  if (!verifyMachineToken("skills_read", bearer)) {
+    res.status(401).json({ error: "Valid skills-read Bearer token required" });
+    return false;
+  }
+  return true;
 }
 
 export function registerEventWebhookRoutes(app: Express): void {
@@ -425,6 +443,118 @@ export function registerEventWebhookRoutes(app: Express): void {
         results,
         retried: results.filter((r) => r.ok).length,
         skipped: results.filter((r) => !r.ok).length,
+      });
+    },
+  );
+
+  /** Chief of staff: list swarm-* hooks on CoS-allowlisted event types. */
+  api.get(app, "/api/agent-swarm/event-webhooks", { rate: "staffWrite" }, async (req, res) => {
+    if (!requireSkillsReadBearer(req, res)) return;
+    const site = siteCtx(res);
+    if (!site) return;
+    res.json({
+      ...listCosSwarmEventWebhooks(site.contentRoot),
+      site: site.contentRootName,
+    });
+  });
+
+  /** Chief of staff: upsert one swarm-* hook on an allowlisted event type. */
+  api.put(
+    app,
+    "/api/agent-swarm/event-webhooks/:eventType/:hookId",
+    { rate: "staffWrite" },
+    async (req, res) => {
+      if (!requireSkillsReadBearer(req, res)) return;
+      const site = siteCtx(res);
+      if (!site) return;
+
+      const eventType = String(req.params.eventType ?? "");
+      const hookId = String(req.params.hookId ?? "");
+      const body =
+        req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+
+      const before = loadEventWebhookConfigSafe(site.contentRoot);
+      const prev = findHook(before, eventType, hookId);
+
+      let result;
+      try {
+        result = upsertCosSwarmEventWebhook({
+          contentRoot: site.contentRoot,
+          eventType,
+          hookId,
+          body,
+        });
+      } catch (err) {
+        respondWebhookSaveError(res, err);
+        return;
+      }
+
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      const hook = result.hook!;
+      if (
+        hook.enabled &&
+        hook.url &&
+        prev &&
+        prev.url === hook.url &&
+        prev.enabled === hook.enabled
+      ) {
+        await flushHookIfDue({
+          site: site.contentRootName,
+          eventType,
+          hook,
+        });
+      }
+
+      res.json({
+        ok: true,
+        event_type: eventType,
+        hook,
+        agent_configurable_event_types: [...COS_EVENT_WEBHOOK_ALLOWLIST],
+        subscriptions: result.subscriptions,
+      });
+    },
+  );
+
+  /** Chief of staff: delete one swarm-* hook on an allowlisted event type. */
+  api.delete(
+    app,
+    "/api/agent-swarm/event-webhooks/:eventType/:hookId",
+    { rate: "staffWrite" },
+    async (req, res) => {
+      if (!requireSkillsReadBearer(req, res)) return;
+      const site = siteCtx(res);
+      if (!site) return;
+
+      const eventType = String(req.params.eventType ?? "");
+      const hookId = String(req.params.hookId ?? "");
+
+      let result;
+      try {
+        result = deleteCosSwarmEventWebhook({
+          contentRoot: site.contentRoot,
+          contentRootName: site.contentRootName,
+          eventType,
+          hookId,
+        });
+      } catch (err) {
+        respondWebhookSaveError(res, err);
+        return;
+      }
+
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        dropped_pending_count: result.dropped_pending_count ?? 0,
+        agent_configurable_event_types: [...COS_EVENT_WEBHOOK_ALLOWLIST],
+        subscriptions: result.subscriptions,
       });
     },
   );

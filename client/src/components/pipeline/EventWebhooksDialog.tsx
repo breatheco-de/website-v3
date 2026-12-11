@@ -10,11 +10,17 @@ import {
   IconPencil,
   IconPlus,
   IconRefresh,
+  IconRobot,
   IconSearch,
   IconSend,
   IconTrash,
   IconWebhook,
 } from "@tabler/icons-react";
+import {
+  COS_EVENT_WEBHOOK_ALLOWLIST,
+  isCosEventWebhookType,
+  isSwarmWebhookHookId,
+} from "@shared/cos-event-webhooks";
 import { apiFetch, apiRequestWithAuth } from "@/lib/queryClient";
 import { AGENTS_WEBHOOK_LOGS_HREF } from "@/lib/agents-tab";
 import { useToast } from "@/hooks/use-toast";
@@ -135,12 +141,46 @@ type WebhookSummary = {
   config: EventWebhookConfig;
   pending: Record<string, number>;
   allowlist: string[];
+  agent_configurable_event_types?: string[];
   filter_keys?: Record<string, string[]>;
   enabled_hook_count: number;
   last_delivery: DeliveryRow | null;
   file?: string;
   site?: string;
 };
+
+/** Icon-only marker: CoS may register swarm-* hooks on this event type. */
+function CosConfigurableEventMarker({ eventType }: { eventType: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 p-0.5 -m-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          aria-label="Chief of staff can configure hooks for this event"
+          data-testid={`badge-cos-event-${eventType}`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          <IconRobot className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-64 space-y-1.5 text-xs text-muted-foreground leading-relaxed"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p className="font-medium text-foreground text-sm">Agent configurable</p>
+        <p>
+          The chief of staff can register <code className="font-mono text-[10px]">swarm-*</code>{" "}
+          hooks for this event with the skills-read token. Staff hooks on this event stay separate.
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function bufferKey(eventType: string, hookId: string) {
   return `${eventType}::${hookId}`;
@@ -507,6 +547,10 @@ export function EventWebhooksPanel({ tab }: { tab: "hooks" | "logs" }) {
   });
 
   const allowlist = summaryQuery.data?.allowlist ?? [];
+  const agentConfigurableTypes = useMemo(() => {
+    const fromApi = summaryQuery.data?.agent_configurable_event_types;
+    return new Set(fromApi?.length ? fromApi : COS_EVENT_WEBHOOK_ALLOWLIST);
+  }, [summaryQuery.data?.agent_configurable_event_types]);
   const config = summaryQuery.data?.config ?? { version: 1 as const, subscriptions: {} };
   const pending = summaryQuery.data?.pending ?? {};
   const siteKey = summaryQuery.data?.site ?? "";
@@ -1041,6 +1085,10 @@ export function EventWebhooksPanel({ tab }: { tab: "hooks" | "logs" }) {
                                 )}
                               />
                               <code className="truncate text-xs font-mono">{eventType}</code>
+                              {(agentConfigurableTypes.has(eventType) ||
+                                isCosEventWebhookType(eventType)) && (
+                                <CosConfigurableEventMarker eventType={eventType} />
+                              )}
                               <Badge
                                 variant="secondary"
                                 className="h-5 min-w-5 shrink-0 px-1.5 text-[10px]"
@@ -1087,6 +1135,15 @@ export function EventWebhooksPanel({ tab }: { tab: "hooks" | "logs" }) {
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-sm font-medium">{hook.id}</span>
+                                  {isSwarmWebhookHookId(hook.id) ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="h-5 px-1.5 text-[10px] font-normal"
+                                      data-testid={`badge-swarm-hook-${eventType}-${hook.id}`}
+                                    >
+                                      swarm
+                                    </Badge>
+                                  ) : null}
                                   <ToggleButtonBar
                                     value={hook.enabled ? "on" : "off"}
                                     onValueChange={(v) => {

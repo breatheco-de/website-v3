@@ -1,0 +1,27 @@
+---
+description: When editing agent swarm skills, bump versions and keep pins/manifest in lockstep
+globs: agent-skills/**/*,shared/agent-types.ts,scripts/check-agent-skills.ts,scripts/agent-skills-hash.ts,agent-skills/manifest.json
+alwaysApply: false
+---
+# Agent skills versioning
+
+Swarm playbooks live under `agent-skills/<type>/<skillId>/vX.Y/` (engine pack, not `site_*`). Catalog and instance pins are in [`shared/agent-types.ts`](shared/agent-types.ts). Content hashes are in [`agent-skills/manifest.json`](agent-skills/manifest.json). CI: `npm run check:agent-skills`.
+
+## When changing playbook content
+
+1. **Ready (`ready: true`):** never edit the pinned `vX.Y/` folder in place. Copy to the next version folder (e.g. `v1.1`); leave the old tree byte-identical for evals/replay.
+2. **Draft (`ready: false`):** in-place edits under the current folder are allowed. CI **warns** on hash drift until you refresh the manifest entry. Flipping `ready: true` freezes that hash — later edits need a new version.
+3. Update **together** in the same change:
+   - Frontmatter `version:` in `SKILL.md`
+   - `AGENT_SKILLS[].version`
+   - Every instance `skillPins[].version` for that skill (lockstep — must match catalog)
+   - New/updated `agent-skills/manifest.json` entry for `skillId@vX.Y` only (do not rewrite old ready hashes)
+4. Run `npm run check:agent-skills` (and fix errors; draft warnings are OK until you refresh the hash).
+5. After deploy: steward clicks **Broadcast skills** on Agents (or `POST /api/admin/agent-skills/notify-pins-changed`) so bots re-pull. Deploy does not broadcast by itself.
+6. Do not casually flip `ready`. Skills-read Bearer gets **403** on draft bundles; staff session can still preview.
+
+## Do not
+
+- Edit a ready version’s files and leave the version string unchanged
+- Bump catalog version without instance pins (or the reverse)
+- Put skills-read / eval-ingest tokens in webhook payloads

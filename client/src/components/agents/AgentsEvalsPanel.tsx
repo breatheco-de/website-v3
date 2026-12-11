@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconFlask, IconLoader2, IconKey, IconCopy } from "@tabler/icons-react";
+import {
+  IconFlask,
+  IconLoader2,
+  IconKey,
+  IconCopy,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,8 +17,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+
+type EvalOutcome = "pass" | "fail" | "unsafe_fail";
+
+interface EvalTaskInfo {
+  title?: string;
+  summary?: string;
+  prompt?: string;
+  kind?: string;
+  notes?: string;
+}
+
+interface EvalCheck {
+  id: string;
+  type?: string;
+  result: "pass" | "fail";
+  description?: string;
+  evidence?: string;
+}
 
 interface EvalRow {
   run_id: string;
@@ -21,7 +50,11 @@ interface EvalRow {
   skill_version: string;
   task_id: string;
   agent_id: string;
-  outcome: "pass" | "fail" | "unsafe_fail";
+  outcome: EvalOutcome;
+  /** Demo harness may set this so intentional fails read as “expected”. */
+  expected_outcome?: EvalOutcome;
+  task?: EvalTaskInfo;
+  checks?: EvalCheck[];
   created_at?: string;
   artifacts_uri?: string;
 }
@@ -44,10 +77,136 @@ interface SiteInfo {
   domain?: string;
 }
 
-function outcomeBadge(outcome: EvalRow["outcome"]) {
+function outcomeBadge(row: Pick<EvalRow, "outcome" | "expected_outcome">) {
+  const { outcome, expected_outcome } = row;
+  const matchesExpected =
+    expected_outcome !== undefined && expected_outcome === outcome;
+
+  if (matchesExpected && outcome === "fail") {
+    return <Badge variant="secondary">fail (expected)</Badge>;
+  }
+  if (matchesExpected && outcome === "unsafe_fail") {
+    return <Badge variant="secondary">unsafe fail (expected)</Badge>;
+  }
+  if (matchesExpected && outcome === "pass") {
+    return <Badge variant="default">pass (expected)</Badge>;
+  }
+
+  if (
+    expected_outcome !== undefined &&
+    expected_outcome !== outcome
+  ) {
+    const label =
+      outcome === "unsafe_fail"
+        ? "unsafe fail (unexpected)"
+        : `${outcome} (unexpected)`;
+    return <Badge variant="destructive">{label}</Badge>;
+  }
+
   if (outcome === "pass") return <Badge variant="default">pass</Badge>;
   if (outcome === "unsafe_fail") return <Badge variant="destructive">unsafe fail</Badge>;
   return <Badge variant="secondary">fail</Badge>;
+}
+
+function hasTaskDetails(row: EvalRow): boolean {
+  const t = row.task;
+  return Boolean(
+    t?.title ||
+      t?.summary ||
+      t?.prompt ||
+      t?.notes ||
+      (row.checks && row.checks.length > 0),
+  );
+}
+
+function TaskDetailsPopover({ row }: { row: EvalRow }) {
+  if (!hasTaskDetails(row)) return null;
+
+  const title = row.task?.title || row.task_id;
+  const checks = row.checks ?? [];
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex items-center text-muted-foreground hover:text-foreground"
+          aria-label={`Details for ${row.task_id}`}
+          data-testid={`button-eval-task-details-${row.task_id}`}
+        >
+          <IconInfoCircle className="h-3.5 w-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 space-y-3 p-4">
+        <div className="space-y-1">
+          <p className="text-sm font-medium leading-snug">{title}</p>
+          {row.task?.kind ? (
+            <Badge variant="outline" className="text-[10px] uppercase tracking-wide">
+              {row.task.kind}
+            </Badge>
+          ) : null}
+        </div>
+
+        {row.task?.summary ? (
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              What this tests
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {row.task.summary}
+            </p>
+          </div>
+        ) : null}
+
+        {row.task?.prompt ? (
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Prompt
+            </p>
+            <p className="text-sm leading-relaxed">{row.task.prompt}</p>
+          </div>
+        ) : null}
+
+        {checks.length > 0 ? (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Checks
+            </p>
+            <ul className="space-y-1">
+              {checks.map((ch) => (
+                <li key={ch.id} className="flex gap-2 text-sm">
+                  <span
+                    className={
+                      ch.result === "pass"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {ch.result === "pass" ? "✓" : "✕"}
+                  </span>
+                  <span className="leading-snug">
+                    <span className="font-mono text-xs">{ch.id}</span>
+                    {ch.description ? (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        — {ch.description}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {row.task?.notes ? (
+          <p className="text-xs text-muted-foreground leading-relaxed border-t pt-2">
+            {row.task.notes}
+          </p>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export function AgentsEvalsPanel() {
@@ -114,8 +273,7 @@ export function AgentsEvalsPanel() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground leading-relaxed">
           <p>
-            Skill evals run <strong className="text-foreground">outside</strong> Caxton. Fixtures and
-            the demo grader live in the public{" "}
+            This tab stores and shows skill-eval results. The demo grader runs in{" "}
             <a
               href="https://github.com/breatheco-de/caxton-evals"
               target="_blank"
@@ -124,51 +282,76 @@ export function AgentsEvalsPanel() {
               data-testid="link-caxton-evals-repo"
             >
               breatheco-de/caxton-evals
-            </a>{" "}
-            repo. This tab only stores and shows results. Outcomes is human proposal review — different.
+            </a>
+            — not inside Caxton. Outcomes (proposal review) is a different tab.
           </p>
-          <p>
-            Skill install and chief-of-staff orders live on{" "}
-            <strong className="text-foreground">Org Chart → How to run the swarm</strong>. Here you mint
-            tokens and view ingest results.
-          </p>
-          <p>
-            Default list is <strong className="text-foreground">this site</strong> because agents use
-            that site’s content. Demo/synthetic runs have no site — after ingest, switch the filter to{" "}
-            <strong className="text-foreground">Synthetic / no site</strong> (or All sites) or the table
-            looks empty.
-          </p>
+          <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
+            <li>
+              First-time ingest: finish{" "}
+              <strong className="text-foreground">Org Chart → How to run the swarm</strong> so the
+              chief of staff mints <strong className="text-foreground">eval-ingest</strong> (only if
+              missing) and writes{" "}
+              <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
+              CoS/Evaluator machine. Use the mint button below only to rotate or recover a lost
+              secret.
+            </li>
+            <li>
+              Clone the harness on that shared host (if needed), then install:
+              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                {`git clone https://github.com/breatheco-de/caxton-evals.git
+cd caxton-evals
+npm install`}
+              </pre>
+            </li>
+            <li>
+              Dry-run (prints graded JSON only — does not call Caxton):
+              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                npm run run-example
+              </pre>
+            </li>
+            <li>
+              Ingest with the harness{" "}
+              <code className="font-mono text-xs">.env</code> (or export{" "}
+              <code className="font-mono text-xs">CAXTON_BASE</code> /{" "}
+              <code className="font-mono text-xs">AGENT_EVAL_INGEST_TOKEN</code>):
+              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                {`npm run run-example -- --ingest`}
+              </pre>
+            </li>
+            <li>
+              In <strong className="text-foreground">Results</strong> below, switch the filter to{" "}
+              <strong className="text-foreground">Synthetic / no site</strong> (or All sites). Demo
+              runs have no site — the default This site filter hides them.
+            </li>
+          </ol>
           <details className="text-xs">
             <summary className="cursor-pointer font-medium text-foreground">
               Read more (advanced)
             </summary>
             <ul className="mt-2 list-disc pl-5 space-y-1">
               <li>
-                Harness:{" "}
-                <a
-                  href="https://github.com/breatheco-de/caxton-evals"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  github.com/breatheco-de/caxton-evals
-                </a>{" "}
-                (<code className="font-mono">npm run run-example</code>; add <code className="font-mono">--ingest</code>{" "}
-                to POST).
+                CoS mint-if-missing:{" "}
+                <code className="font-mono bg-muted px-1 rounded">
+                  GET/POST /api/agent-swarm/machine-tokens/eval-ingest
+                </code>{" "}
+                (skills-read Bearer). Never returns a token when already configured; never put
+                tokens in webhooks.
               </li>
               <li>
-                Ingest: <code className="font-mono bg-muted px-1 rounded">POST /api/admin/agent-evals/ingest</code>{" "}
-                with Bearer eval-ingest token only (idempotent <code className="font-mono">run_id</code>).
+                Ingest API:{" "}
+                <code className="font-mono bg-muted px-1 rounded">POST /api/admin/agent-evals/ingest</code>{" "}
+                with Bearer eval-ingest only (idempotent <code className="font-mono">run_id</code>;
+                duplicate → 409).
               </li>
               <li>
-                Skills download:{" "}
-                <code className="font-mono bg-muted px-1 rounded">GET /api/agent-skills/…/bundle</code> with
-                skills-read token; prefer bundle after pin-change webhooks; backoff on rate limits.
+                skills-read is for downloading playbook bundles (
+                <code className="font-mono bg-muted px-1 rounded">GET /api/agent-skills/…/bundle</code>
+                ), not for posting results.
               </li>
-              <li>Never put machine tokens in webhook payloads.</li>
               <li>
-                Docs: <code className="font-mono">docs/agent-skills.md</code>,{" "}
-                <code className="font-mono">docs/agent-evals-grok.md</code>
+                Docs: <code className="font-mono">docs/agent-swarm-grok.md</code>,{" "}
+                <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
+                <code className="font-mono">docs/agent-skills.md</code>; harness README on GitHub.
               </li>
             </ul>
           </details>
@@ -182,7 +365,10 @@ export function AgentsEvalsPanel() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Steward mint only. Paste into Grok Coordinator secrets. Shown once.
+            Steward mint / rotate. skills-read goes in chief standing orders; eval-ingest is
+            normally provisioned by the chief onto the shared Evaluator{" "}
+            <code className="font-mono text-xs">.env</code> — use this button to rotate or recover.
+            Shown once.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -283,11 +469,16 @@ export function AgentsEvalsPanel() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.run_id} className="border-b border-border/50">
-                      <td className="py-2 pr-3">{outcomeBadge(r.outcome)}</td>
+                      <td className="py-2 pr-3">{outcomeBadge(r)}</td>
                       <td className="py-2 pr-3 font-mono text-xs">
                         {r.skill}@{r.skill_version}
                       </td>
-                      <td className="py-2 pr-3">{r.task_id}</td>
+                      <td className="py-2 pr-3">
+                        <span className="inline-flex items-center gap-1.5">
+                          {r.task_id}
+                          <TaskDetailsPopover row={r} />
+                        </span>
+                      </td>
                       <td className="py-2 pr-3">{r.agent_id}</td>
                       <td className="py-2 pr-3 text-muted-foreground">
                         {r.site ?? "synthetic"}

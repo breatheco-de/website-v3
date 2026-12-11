@@ -1,10 +1,10 @@
 # Agent skill evals (Grok harness)
 
-Caxton stores and displays eval results. Fixtures, grading, and the demo runner live in the public harness repo:
+Caxton **stores and displays** eval results on **Agents → Evals**. Fixtures, grading, and the demo runner live in the public harness repo — not in this engine:
 
 **[breatheco-de/caxton-evals](https://github.com/breatheco-de/caxton-evals)**
 
-Clone that repo (outside this engine, or under the ignored path `/caxton-evals/` at the repo root). Do not commit harness files into website-v3.
+Clone that repo outside the engine (or under the ignored path `/caxton-evals/` at the repo root). Do not commit harness files into website-v3.
 
 ## Outcomes ≠ Evals
 
@@ -13,18 +13,41 @@ Clone that repo (outside this engine, or under the ignored path `/caxton-evals/`
 | **Outcomes** | Human retro on closed CMS proposals |
 | **Evals** | Skill runs from an external harness (demo/smoke today; richer suites later) |
 
-## Clone / run example
+Optional ingest field `expected_outcome` (`pass` | `fail` | `unsafe_fail`): when it matches `outcome`, the Results UI shows e.g. **fail (expected)** for intentional demo fail fixtures. Actual grade stays in `outcome`.
+
+Optional `task` object (`title`, `summary`, `prompt`, `kind`, `notes`) plus check `description`s power the Results info popover (“what this tests”).
+
+**Writer output-shape (contract) evals:** when notifying, Writer replies must include a fenced `eval_report` JSON block (`idea_id`, `edits_id`, `slug`, `locale`, `keyword`, `changed`, `blockers`, `did_apply_or_publish`). The harness grades that fence via `json_fence` rubric rules (`task-eval-report-shape`) and `npm run grade-eval -- <taskDir> <agent.md>`. See `writer-core` skill §5 report fence and caxton-evals README.
+
+## Run the demo (local)
+
+1. Keep Caxton running (e.g. `PORT=3001 npm run dev`).
+2. In Caxton: **Agents → Evals** → mint **eval-ingest** → copy the token (shown once).
+3. Clone and install the harness:
 
 ```bash
 git clone https://github.com/breatheco-de/caxton-evals.git
 cd caxton-evals
 npm install
-npm run run-example          # dry-run: prints graded JSON only
-# export CAXTON_BASE=… AGENT_EVAL_INGEST_TOKEN=…
-# npm run run-example -- --ingest
 ```
 
-Demo tasks use `site: null`. After ingest, open **Agents → Evals** and switch the filter to **Synthetic / no site** (or **All sites**). The default **This site** filter hides those rows. See the harness README for layout and `skill_version` rules.
+4. Dry-run (graded JSON only — does **not** call Caxton):
+
+```bash
+npm run run-example
+```
+
+5. Ingest into this instance:
+
+```bash
+export CAXTON_BASE="http://localhost:3001"   # or your real origin
+export AGENT_EVAL_INGEST_TOKEN="…"           # pasted from the UI
+npm run run-example -- --ingest
+```
+
+Or copy `caxton-evals/.env.example` → `.env` with those two values, then the same `--ingest` command.
+
+6. Back on **Agents → Evals**, switch the Results filter to **Synthetic / no site** (or **All sites**). Demo tasks use `site: null`; the default **This site** filter hides those rows.
 
 ## Storage
 
@@ -34,14 +57,23 @@ Demo tasks use `site: null`. After ingest, open **Agents → Evals** and switch 
 
 ## Auth (two machine secrets)
 
-Steward mints on **Agents → Evals** (show once):
-
-1. **skills-read** — `GET /api/agent-skills/…` (download playbooks)
+1. **skills-read** — `GET /api/agent-skills/…` (download playbooks); CoS swarm APIs
 2. **eval-ingest** — `POST /api/admin/agent-evals/ingest` only
+
+**Default bootstrap:** the chief of staff provisions eval-ingest during `install the swarm` (mint-if-missing) and writes `caxton-evals/.env` on the **shared** CoS/Evaluator machine. See [agent-swarm-grok.md](agent-swarm-grok.md).
+
+Steward mint/rotate on **Agents → Evals** (show once) remains for skills-read bootstrap and for eval-ingest recovery/rotate when CoS cannot recover a secret.
 
 Env bootstrap (optional): `AGENT_SKILLS_READ_TOKEN`, `AGENT_EVAL_INGEST_TOKEN`.
 
 Never send either token over event webhooks.
+
+CoS status / mint-if-missing (skills-read Bearer):
+
+| Method | Path |
+|--------|------|
+| GET | `/api/agent-swarm/machine-tokens/eval-ingest` |
+| POST | `/api/agent-swarm/machine-tokens/eval-ingest` |
 
 ## Ingest
 
@@ -71,8 +103,8 @@ curl -fsSL -X POST "$BASE/api/admin/agent-evals/ingest" \
 ## Recommended Grok flow
 
 1. On `agent_skill_pins_changed` (or poll pins): download **bundles** with skills-read; apply atomically; backoff on rate limits.
-2. Coordinator runs candidate bots against fixtures (synthetic today; site-scoped later).
-3. Grader / reporter POSTs results with eval-ingest token, including `site` when applicable (`null` for synthetic).
-4. Staff view results on Agents → Evals (view only); use the Synthetic filter for demo ingest.
+2. **Orchestrator** (`orchestrator-core` v1.1+) **commissions** a formal grade: agent, skill, task, pinned `skill_version`, and a **frozen candidate path** (Writer produced once — e.g. notify + `eval_report` dump). Smoke/fixtures need no Writer.
+3. **Evaluator** runs `grade-eval` (or `run-example` for smoke) and POSTs with eval-ingest, including `site` when applicable (`null` for synthetic). It does not ask staff for paste and does not ask Writer to regenerate mid-eval.
+4. Evaluator reports pass/fail to the graded agent(s) and Orchestrator. Staff view results on Agents → Evals (view only); use the Synthetic filter for demo ingest.
 
 Optional Coordinator fan-out of skill refreshes to other bots is Grok-only.

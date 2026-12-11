@@ -8,6 +8,8 @@ If your account instead has **direct edit** permission (change live or draft pag
 
 Hosting, AI tokens, BigQuery, and other vendor costs: [Caxton integrations and costs](caxton-integrations-and-costs.md).
 
+**Grok swarm setup / config** (chief of staff, skills, eval-ingest on the shared host): [agent-swarm-grok.md](../agent-swarm-grok.md). In the app: **Agents → Org Chart → How to run the swarm**.
+
 ---
 
 ## Two ways to read this

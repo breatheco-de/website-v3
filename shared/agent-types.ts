@@ -11,6 +11,7 @@ export const AGENT_TYPE_IDS = [
   "orchestrator",
   "auditor",
   "webmaster",
+  "evaluator",
 ] as const;
 
 export type AgentTypeId = (typeof AGENT_TYPE_IDS)[number];
@@ -86,6 +87,13 @@ export const AGENT_TYPES_BY_ID: Record<AgentTypeId, AgentTypeDef> = {
     label: "Webmaster",
     description: "Site structure and technical SEO ops (skills TBD).",
     group: "Site Structure & SEO",
+  },
+  evaluator: {
+    id: "evaluator",
+    label: "Evaluator",
+    description:
+      "Runs caxton-evals for any swarm agent that has tasks (Writer first; more skills later), ingests to Agents → Evals, reports pass/fail. Does not write CMS content.",
+    group: "Evals",
   },
 };
 
@@ -165,7 +173,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "orchestrator-core",
     type: "orchestrator",
     label: "4geeks.com orchestrator",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
@@ -187,6 +195,13 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     type: "auditor",
     label: "Auditor landings integrity",
     version: "v1.0",
+    ready: true,
+  },
+  {
+    skillId: "evaluator-core",
+    type: "evaluator",
+    label: "4geeks.com evaluator",
+    version: "v1.2",
     ready: true,
   },
 ] as const;
@@ -261,7 +276,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     type: "orchestrator",
     label: "4G CMS",
     skillPins: [
-      { skillId: "orchestrator-core", version: "v1.0" },
+      { skillId: "orchestrator-core", version: "v1.1" },
       { skillId: "daily-content-agent-report", version: "v1.0" },
     ],
   },
@@ -282,6 +297,12 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     type: "webmaster",
     label: "Webmaster",
     skillPins: [],
+  },
+  {
+    id: "evaluator-caxton",
+    type: "evaluator",
+    label: "Evaluator: Caxton",
+    skillPins: [{ skillId: "evaluator-core", version: "v1.2" }],
   },
 ] as const;
 
@@ -305,11 +326,17 @@ export function resolveSkillPinVersion(skillId: string, version?: string): strin
   return version;
 }
 
-/** Validate every instance pin exists in AGENT_SKILLS with matching type. */
-export function validateAgentSkillPins(): string[] {
+/**
+ * Validate instance pins against a skill catalog: known id, matching type,
+ * and lockstep version (pin.version === catalog version).
+ */
+export function collectPinValidationErrors(
+  instances: readonly AgentInstanceDef[],
+  skills: readonly AgentSkillMeta[],
+): string[] {
   const errors: string[] = [];
-  const byId = new Map(AGENT_SKILLS.map((s) => [s.skillId, s]));
-  for (const inst of AGENT_INSTANCES) {
+  const byId = new Map(skills.map((s) => [s.skillId, s]));
+  for (const inst of instances) {
     for (const pin of inst.skillPins) {
       const meta = byId.get(pin.skillId);
       if (!meta) {
@@ -321,7 +348,17 @@ export function validateAgentSkillPins(): string[] {
           `Instance ${inst.id} (type ${inst.type}) pins ${pin.skillId} typed as ${meta.type}`,
         );
       }
+      if (pin.version !== meta.version) {
+        errors.push(
+          `Instance ${inst.id} pins ${pin.skillId}@${pin.version} but catalog is ${meta.version} (lockstep required)`,
+        );
+      }
     }
   }
   return errors;
+}
+
+/** Validate every instance pin exists in AGENT_SKILLS with matching type and version. */
+export function validateAgentSkillPins(): string[] {
+  return collectPinValidationErrors(AGENT_INSTANCES, AGENT_SKILLS);
 }

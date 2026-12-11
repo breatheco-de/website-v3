@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc 'if [ \"${CLAUDE_CODE_REMOTE:-}\" != \"true\" ] && [ \"${CLAUDE_CODE_REMOTE:-}\" != \"1\" ]; then exit 0; fi; cd \"${CLAUDE_PROJECT_DIR:-.}\" || exit 1; if [ ! -f package.json ] || ! grep -q \"\\\"cloud:content\\\"\" package.json 2>/dev/null; then echo \"cloud:content: skip (not website-v3 root)\" >&2; exit 0; fi; npm run cloud:content'"
+          }
+        ]
+      }
+    ]
+  }
+}

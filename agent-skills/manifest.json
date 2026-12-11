@@ -1,0 +1,22 @@
+{
+  "versions": {
+    "writer-core@v1.0": "cb71a99ccf46d1cf1aceb1e97d1aef6cbbcaf81a2b58c80d0dd479fbfde48fe9",
+    "write-for-success@v1.0": "036ad13ad415fb7de7aa8a33de11f256122e6701e2a7c339648d1cbf571fa0d3",
+    "blueprint-to-story@v1.0": "46c1d0e7763a2c6bbf36a6762a6d92adca3ea6bc6fbfce22513ab1fe3ba7469d",
+    "anti-slop-pass@v1.0": "55c48fc51177c80ac8b933da80ce496f85ccabc637d552b9f99e3ff395e11eb0",
+    "tofu-playbook@v1.0": "fd5b74a8038e9a74d597a6ce8d31e7282a9de229629820a40b7e052c0231346c",
+    "mofu-playbook@v1.0": "7d6e8a45993e5a269dff07a612dba428e772d6bbc114d420d4651fe7ad0a5833",
+    "bofu-playbook@v1.0": "035da63a6c8fa3f10fd309faf1fd60bb5e5d4dbc25973a1091f7bc2548ce441f",
+    "bofu-landings-playbook@v1.0": "3e972bd888d8ec25b703cda2f6b017692a5f4ff35c62f6f51dbf740518709b69",
+    "ideator-core@v1.0": "2eb7b48b31c2f81692c84dba4157f0d7049a151ad1660efb7c82d89a176fe340",
+    "locale-follow-up@v1.0": "389af14ec8091313d167a955d22ed05d8d9767757ea1cc1305c0dcd858133855",
+    "orchestrator-core@v1.0": "b6af431d74fddf084ab561948dc327965a23b9a9c48e1e844bcc984ff8532ba6",
+    "daily-content-agent-report@v1.0": "75366549d1c4dd379ea86c2eb3db2d6b97f2838a1a313b39c5d2dbde02967ba5",
+    "readable-proposal-review-report@v1.0": "113fbd40e73160b42ad0d715f40aa6c9766ab6c322c890399fa3c4aa01ca586c",
+    "auditor-landings-integrity@v1.0": "9f3bc8d8832b2483ba13d799f5c81d54921c8452e65608abce5b29eddf993962",
+    "evaluator-core@v1.0": "03a43f3f7880aa6b2eb52939ca36b40dcd60dbcd03bbae3cc1a385873aaeb2dd",
+    "evaluator-core@v1.1": "7b0a62eed2b1f665fc2fc74e838ede4c3f8361c1e386827ef245b1a7c9415cf9",
+    "evaluator-core@v1.2": "5d43f235ef6659ac9d03ab5fa64c184b0d1fe4050365ad26656f1319f8b3e1fd",
+    "orchestrator-core@v1.1": "4bb9d9be35eec9a47b9f32ff3c0b44b989d1bd8d50543f3333c62a8b1fd255f3"
+  }
+}

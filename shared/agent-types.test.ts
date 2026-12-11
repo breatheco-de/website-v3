@@ -3,18 +3,43 @@ import {
   AGENT_INSTANCES,
   AGENT_SKILLS,
   AGENT_TYPE_IDS,
+  collectPinValidationErrors,
   getAgentSkillMeta,
   resolveSkillPinVersion,
   validateAgentSkillPins,
+  type AgentInstanceDef,
+  type AgentSkillMeta,
 } from "./agent-types.js";
 
 describe("agent-types registry", () => {
-  it("has six types", () => {
-    expect(AGENT_TYPE_IDS).toHaveLength(6);
+  it("has seven types", () => {
+    expect(AGENT_TYPE_IDS).toHaveLength(7);
   });
 
   it("instance pins validate", () => {
     expect(validateAgentSkillPins()).toEqual([]);
+  });
+
+  it("rejects instance pin version that drifts from catalog", () => {
+    const skills: AgentSkillMeta[] = [
+      {
+        skillId: "writer-core",
+        type: "writer",
+        label: "writer",
+        version: "v1.1",
+        ready: true,
+      },
+    ];
+    const instances: AgentInstanceDef[] = [
+      {
+        id: "writer-tofu",
+        type: "writer",
+        label: "TOFU",
+        skillPins: [{ skillId: "writer-core", version: "v1.0" }],
+      },
+    ];
+    const errs = collectPinValidationErrors(instances, skills);
+    expect(errs.some((e) => e.includes("lockstep"))).toBe(true);
   });
 
   it("resolves pin version", () => {

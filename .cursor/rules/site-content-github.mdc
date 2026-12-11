@@ -96,6 +96,8 @@ Confirm: `success` / non-empty `commitSha`|`commitHash`. Print the SHA in the fi
 
 Use when Path A returns “sync disabled”, missing token in the agent shell, or `/api/github/commit` is 403 without staff session. Do **not** stop at Path A failure.
 
+**Cloud sibling clone:** when `npm run cloud:content` has linked `site_*` from `../website-content-folders`, commit and push **in that clone** (in-place Path B) and report the SHA — see [docs/cloud-agent-environments.md](../../docs/cloud-agent-environments.md).
+
 ```bash
 # From anywhere; requires `gh` auth with write access to the content repo
 set -e
