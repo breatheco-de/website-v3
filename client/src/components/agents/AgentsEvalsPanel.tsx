@@ -22,8 +22,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ToggleButtonBar, ToggleButtonBarTrigger } from "@/components/ui/toggle-button-bar";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+
+type EvalsRunMode = "agent" | "manual";
 
 type EvalOutcome = "pass" | "fail" | "unsafe_fail";
 
@@ -215,6 +218,7 @@ export function AgentsEvalsPanel() {
   const { data: siteInfo } = useQuery<SiteInfo>({ queryKey: ["/api/site/info"] });
   const currentSite = siteInfo?.contentFolder || "current";
   const [siteFilter, setSiteFilter] = useState<string>("current");
+  const [runMode, setRunMode] = useState<EvalsRunMode>("agent");
   const [minted, setMinted] = useState<{ kind: string; token: string } | null>(null);
 
   const listSite =
@@ -273,7 +277,7 @@ export function AgentsEvalsPanel() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground leading-relaxed">
           <p>
-            This tab stores and shows skill-eval results. The demo grader runs in{" "}
+            This tab stores skill-eval results. Grading runs outside Caxton in{" "}
             <a
               href="https://github.com/breatheco-de/caxton-evals"
               target="_blank"
@@ -283,52 +287,106 @@ export function AgentsEvalsPanel() {
             >
               breatheco-de/caxton-evals
             </a>
-            — not inside Caxton. Outcomes (proposal review) is a different tab.
+            . Outcomes (proposal review) is a different tab. Choose how you want the run started —
+            this tab does not start one.
           </p>
-          <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
-            <li>
-              First-time ingest: finish{" "}
-              <strong className="text-foreground">Org Chart → How to run the swarm</strong> so the
-              chief of staff mints <strong className="text-foreground">eval-ingest</strong> (only if
-              missing) and writes{" "}
-              <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
-              CoS/Evaluator machine. Use the mint button below only to rotate or recover a lost
-              secret.
-            </li>
-            <li>
-              Clone the harness on that shared host (if needed), then install:
-              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
-                {`git clone https://github.com/breatheco-de/caxton-evals.git
+          <ToggleButtonBar
+            value={runMode}
+            onValueChange={(v) => {
+              if (v === "agent" || v === "manual") setRunMode(v);
+            }}
+            listTestId="toggle-evals-run-mode"
+            listClassName="flex"
+          >
+            <ToggleButtonBarTrigger value="agent" data-testid="toggle-evals-run-mode-agent">
+              Ask the Evaluator
+            </ToggleButtonBarTrigger>
+            <ToggleButtonBarTrigger value="manual" data-testid="toggle-evals-run-mode-manual">
+              Run it yourself
+            </ToggleButtonBarTrigger>
+          </ToggleButtonBar>
+
+          {runMode === "agent" ? (
+            <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
+              <li>
+                Finish swarm install if needed (
+                <strong className="text-foreground">Org Chart → How to run the swarm</strong>) so
+                ingest is provisioned on the shared Evaluator host. Do not paste secrets into chat.
+                Mint buttons below are rotate or recover only.
+              </li>
+              <li>
+                Message <strong className="text-foreground">Orchestrator</strong> for a formal grade
+                (freeze a candidate, then commission Evaluator), or message{" "}
+                <strong className="text-foreground">Evaluator</strong> directly for smoke / harness
+                health — or a grade when a frozen candidate path already exists.
+              </li>
+              <li>
+                Wait for the grade. Rows appear under{" "}
+                <strong className="text-foreground">Results</strong> below.
+              </li>
+              <li>
+                Demo or synthetic runs: switch the filter to{" "}
+                <strong className="text-foreground">Synthetic / no site</strong> (or All sites). The
+                default This site filter hides them.
+              </li>
+            </ol>
+          ) : (
+            <>
+              <p>
+                Use this for local smoke or when you operate the harness without the Evaluator bot.
+              </p>
+              <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
+                <li>
+                  First-time ingest: finish{" "}
+                  <strong className="text-foreground">Org Chart → How to run the swarm</strong> so
+                  the chief of staff mints{" "}
+                  <strong className="text-foreground">eval-ingest</strong> (only if missing) and
+                  writes <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
+                  CoS/Evaluator machine. Use the mint button below only to rotate or recover a lost
+                  secret.
+                </li>
+                <li>
+                  Clone the harness on that shared host (if needed), then install:
+                  <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                    {`git clone https://github.com/breatheco-de/caxton-evals.git
 cd caxton-evals
 npm install`}
-              </pre>
-            </li>
-            <li>
-              Dry-run (prints graded JSON only — does not call Caxton):
-              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
-                npm run run-example
-              </pre>
-            </li>
-            <li>
-              Ingest with the harness{" "}
-              <code className="font-mono text-xs">.env</code> (or export{" "}
-              <code className="font-mono text-xs">CAXTON_BASE</code> /{" "}
-              <code className="font-mono text-xs">AGENT_EVAL_INGEST_TOKEN</code>):
-              <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
-                {`npm run run-example -- --ingest`}
-              </pre>
-            </li>
-            <li>
-              In <strong className="text-foreground">Results</strong> below, switch the filter to{" "}
-              <strong className="text-foreground">Synthetic / no site</strong> (or All sites). Demo
-              runs have no site — the default This site filter hides them.
-            </li>
-          </ol>
+                  </pre>
+                </li>
+                <li>
+                  Dry-run (prints graded JSON only — does not call Caxton):
+                  <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                    npm run run-example
+                  </pre>
+                </li>
+                <li>
+                  Ingest with the harness{" "}
+                  <code className="font-mono text-xs">.env</code> (or export{" "}
+                  <code className="font-mono text-xs">CAXTON_BASE</code> /{" "}
+                  <code className="font-mono text-xs">AGENT_EVAL_INGEST_TOKEN</code>):
+                  <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
+                    {`npm run run-example -- --ingest`}
+                  </pre>
+                </li>
+                <li>
+                  In <strong className="text-foreground">Results</strong> below, switch the filter
+                  to <strong className="text-foreground">Synthetic / no site</strong> (or All
+                  sites). Demo runs have no site — the default This site filter hides them.
+                </li>
+              </ol>
+            </>
+          )}
+
           <details className="text-xs">
             <summary className="cursor-pointer font-medium text-foreground">
               Read more (advanced)
             </summary>
             <ul className="mt-2 list-disc pl-5 space-y-1">
+              <li>
+                Formal grades: Orchestrator commissions → Evaluator measures (
+                <code className="font-mono">evaluator-core</code> / Orchestrator skill §5). Staff
+                paste of candidate output is not the default path.
+              </li>
               <li>
                 CoS mint-if-missing:{" "}
                 <code className="font-mono bg-muted px-1 rounded">
