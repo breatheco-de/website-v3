@@ -8,6 +8,7 @@ vi.mock("../sync-state", () => ({ markFileAsModified: vi.fn() }));
 
 import { ContentIndex } from "../content-index";
 import { resetRegistry } from "../content-types";
+import * as entryLayer from "../entry-layer";
 import { createMemoryDraftBaseStore, draftSeedFromLiveRaw, rebuildDraftFromBase, setDraftBaseStore } from "../versioning/draft-base";
 import { draftStoreForSite, type ProposalDraftRef } from "./draft-store";
 
@@ -160,5 +161,84 @@ describe("proposal drafts never copy page-level fields from live (#58)", () => {
     store.create(ref, { author: "writer" });
     await store.write(ref, [{ field_path: "funnel.stage", value: "decision" }], "writer");
     expect(pageLevel(store.authorDiff(ref)?.changes).map((c) => (c as { field_path: string }).field_path)).toEqual(["funnel"]);
+  });
+});
+
+describe("database-backed entries without an overlay folder", () => {
+  const dbRef: ProposalDraftRef = {
+    contentType: "interactive-exercise",
+    slug: "building-an-mcp-server-en",
+    locale: "en",
+    variant: "draft",
+  };
+
+  beforeEach(() => {
+    fs.writeFileSync(
+      path.join(contentRoot, "content-types.yml"),
+      [
+        "blog:",
+        "  directory: blog",
+        "  field_mapping:",
+        "    title: title",
+        "    _slug: slug",
+        "    _locale: locale",
+        "  url_pattern:",
+        "    en: /en/blog/:slug",
+        "interactive-exercise:",
+        "  directory: interactive-exercise",
+        "  single_template: true",
+        "  database:",
+        "    slug: interactive-exercises",
+        "  field_mapping:",
+        "    title: title",
+        "    _slug: slug",
+        "    _locale: locale",
+        "  url_pattern:",
+        "    en: /en/interactive-exercise/:slug",
+        "",
+      ].join("\n"),
+      "utf-8",
+    );
+    fs.mkdirSync(path.join(contentRoot, "interactive-exercise"), { recursive: true });
+    resetRegistry(contentRoot);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("entryExists is true from the DB row; create seeds an empty draft overlay", () => {
+    const localeSlugs = {
+      en: "building-an-mcp-server-en",
+      es: "construyendo-un-servidor-mcp-es",
+    };
+    vi.spyOn(entryLayer, "findEntryPresence").mockImplementation((_ci, contentType, slug) =>
+      Object.values(localeSlugs).includes(slug)
+        ? { contentType, localeSlugs }
+        : null,
+    );
+    const store = storeFor();
+    expect(store.entryExists("interactive-exercise", "building-an-mcp-server-en")).toBe(true);
+    expect(store.entryExists("interactive-exercise", "missing-slug")).toBe(false);
+
+    const created = store.create(dbRef, { author: "writer" });
+    expect(created).toEqual({ ok: true, warnings: [] });
+    const draftPath = path.join(
+      contentRoot,
+      "interactive-exercise",
+      "building-an-mcp-server-en",
+      "draft.en.yml",
+    );
+    expect(fs.existsSync(draftPath)).toBe(true);
+  });
+
+  it("create still refuses when there is no folder and no DB row", () => {
+    vi.spyOn(entryLayer, "findEntryPresence").mockReturnValue(null);
+    const store = storeFor();
+    expect(store.entryExists("interactive-exercise", "building-an-mcp-server-en")).toBe(false);
+    expect(store.create(dbRef, { author: "writer" })).toMatchObject({
+      ok: false,
+      code: "entry_not_found",
+    });
   });
 });
