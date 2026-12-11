@@ -287,11 +287,16 @@ export function AgentsEvalsPanel() {
           </p>
           <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
             <li>
-              Mint <strong className="text-foreground">eval-ingest</strong> below and copy the token
-              (shown once).
+              First-time ingest: finish{" "}
+              <strong className="text-foreground">Org Chart → How to run the swarm</strong> so the
+              chief of staff mints <strong className="text-foreground">eval-ingest</strong> (only if
+              missing) and writes{" "}
+              <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
+              CoS/Evaluator machine. Use the mint button below only to rotate or recover a lost
+              secret.
             </li>
             <li>
-              Clone the harness outside this app, then install:
+              Clone the harness on that shared host (if needed), then install:
               <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
                 {`git clone https://github.com/breatheco-de/caxton-evals.git
 cd caxton-evals
@@ -305,12 +310,12 @@ npm install`}
               </pre>
             </li>
             <li>
-              Point at this Caxton and ingest (use your real origin in place of localhost when not
-              local):
+              Ingest with the harness{" "}
+              <code className="font-mono text-xs">.env</code> (or export{" "}
+              <code className="font-mono text-xs">CAXTON_BASE</code> /{" "}
+              <code className="font-mono text-xs">AGENT_EVAL_INGEST_TOKEN</code>):
               <pre className="mt-1.5 text-[11px] font-mono whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5 text-foreground/90 overflow-x-auto">
-                {`export CAXTON_BASE="http://localhost:3001"
-export AGENT_EVAL_INGEST_TOKEN="paste-token-here"
-npm run run-example -- --ingest`}
+                {`npm run run-example -- --ingest`}
               </pre>
             </li>
             <li>
@@ -319,20 +324,18 @@ npm run run-example -- --ingest`}
               runs have no site — the default This site filter hides them.
             </li>
           </ol>
-          <p>
-            Skill install for the swarm lives on{" "}
-            <strong className="text-foreground">Org Chart → How to run the swarm</strong>.
-          </p>
           <details className="text-xs">
             <summary className="cursor-pointer font-medium text-foreground">
               Read more (advanced)
             </summary>
             <ul className="mt-2 list-disc pl-5 space-y-1">
               <li>
-                Or copy <code className="font-mono">caxton-evals/.env.example</code> →{" "}
-                <code className="font-mono">.env</code> with <code className="font-mono">CAXTON_BASE</code>{" "}
-                and <code className="font-mono">AGENT_EVAL_INGEST_TOKEN</code>, then{" "}
-                <code className="font-mono">npm run run-example -- --ingest</code>.
+                CoS mint-if-missing:{" "}
+                <code className="font-mono bg-muted px-1 rounded">
+                  GET/POST /api/agent-swarm/machine-tokens/eval-ingest
+                </code>{" "}
+                (skills-read Bearer). Never returns a token when already configured; never put
+                tokens in webhooks.
               </li>
               <li>
                 Ingest API:{" "}
@@ -343,10 +346,11 @@ npm run run-example -- --ingest`}
               <li>
                 skills-read is for downloading playbook bundles (
                 <code className="font-mono bg-muted px-1 rounded">GET /api/agent-skills/…/bundle</code>
-                ), not for posting results. Never put machine tokens in webhook payloads.
+                ), not for posting results.
               </li>
               <li>
-                Docs: <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
+                Docs: <code className="font-mono">docs/agent-swarm-grok.md</code>,{" "}
+                <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
                 <code className="font-mono">docs/agent-skills.md</code>; harness README on GitHub.
               </li>
             </ul>
@@ -361,7 +365,10 @@ npm run run-example -- --ingest`}
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Steward mint only. Paste into Grok Coordinator secrets. Shown once.
+            Steward mint / rotate. skills-read goes in chief standing orders; eval-ingest is
+            normally provisioned by the chief onto the shared Evaluator{" "}
+            <code className="font-mono text-xs">.env</code> — use this button to rotate or recover.
+            Shown once.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

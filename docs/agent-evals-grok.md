@@ -57,14 +57,23 @@ Or copy `caxton-evals/.env.example` → `.env` with those two values, then the s
 
 ## Auth (two machine secrets)
 
-Steward mints on **Agents → Evals** (show once):
-
-1. **skills-read** — `GET /api/agent-skills/…` (download playbooks)
+1. **skills-read** — `GET /api/agent-skills/…` (download playbooks); CoS swarm APIs
 2. **eval-ingest** — `POST /api/admin/agent-evals/ingest` only
+
+**Default bootstrap:** the chief of staff provisions eval-ingest during `install the swarm` (mint-if-missing) and writes `caxton-evals/.env` on the **shared** CoS/Evaluator machine. See [agent-swarm-grok.md](agent-swarm-grok.md).
+
+Steward mint/rotate on **Agents → Evals** (show once) remains for skills-read bootstrap and for eval-ingest recovery/rotate when CoS cannot recover a secret.
 
 Env bootstrap (optional): `AGENT_SKILLS_READ_TOKEN`, `AGENT_EVAL_INGEST_TOKEN`.
 
 Never send either token over event webhooks.
+
+CoS status / mint-if-missing (skills-read Bearer):
+
+| Method | Path |
+|--------|------|
+| GET | `/api/agent-swarm/machine-tokens/eval-ingest` |
+| POST | `/api/agent-swarm/machine-tokens/eval-ingest` |
 
 ## Ingest
 

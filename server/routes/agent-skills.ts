@@ -16,6 +16,10 @@ import {
   machineTokenStatus,
   verifyMachineToken,
 } from "../agent-machine-tokens";
+import {
+  getCosEvalIngestStatus,
+  mintCosEvalIngestIfMissing,
+} from "../agent-swarm/machine-tokens-cos";
 import { getAgentSkillMeta } from "@shared/agent-types";
 import * as userStore from "../user-store";
 import { emitAgentSkillPinsChanged } from "../agent-skills/emit-pins-changed";
@@ -261,4 +265,38 @@ export function registerAgentSkillsRoutes(app: Express): void {
     const event = emitAgentSkillPinsChanged({ skillId, oldVersion, newVersion });
     res.json({ ok: true, eventId: event.id, type: event.type });
   });
+
+  function requireSkillsReadBearer(req: Request, res: Response): boolean {
+    const bearer = extractBearer(req);
+    if (!verifyMachineToken("skills_read", bearer)) {
+      res.status(401).json({ error: "Valid skills-read Bearer token required" });
+      return false;
+    }
+    return true;
+  }
+
+  /** Chief of staff: eval-ingest status (never the raw token). */
+  api.get(
+    app,
+    "/api/agent-swarm/machine-tokens/eval-ingest",
+    { rate: "staffWrite" },
+    async (req, res) => {
+      if (!requireSkillsReadBearer(req, res)) return;
+      res.json(getCosEvalIngestStatus());
+    },
+  );
+
+  /**
+   * Chief of staff: mint eval-ingest only when missing.
+   * Already configured (hash or env) → minted: false, no token. Staff UI keeps rotate.
+   */
+  api.post(
+    app,
+    "/api/agent-swarm/machine-tokens/eval-ingest",
+    { rate: "staffWrite" },
+    async (req, res) => {
+      if (!requireSkillsReadBearer(req, res)) return;
+      res.json(mintCosEvalIngestIfMissing());
+    },
+  );
 }

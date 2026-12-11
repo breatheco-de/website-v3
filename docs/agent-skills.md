@@ -90,6 +90,8 @@ Cursor rule: `.cursor/rules/agent-skills-versioning.mdc`.
 
 ## Chief of staff — swarm webhook self-registration
 
+Full Grok swarm bootstrap (roles, install loop, eval-ingest): [agent-swarm-grok.md](agent-swarm-grok.md).
+
 The **skills-read** Bearer (same token as skill downloads / chief orders) may register wake-up hooks without a staff session:
 
 | Method | Path |
@@ -103,6 +105,17 @@ The **skills-read** Bearer (same token as skill downloads / chief orders) may re
 **Hook ids** must match `swarm-*` (e.g. `swarm-cos-pins`). Staff hooks on the same events are never changed. Filters and throttle fields follow the same rules as the staff Webhooks UI.
 
 Saves use the normal content auto-sync pipeline with author `agent` (same as other agent writes). Never put the Bearer token in webhook payloads.
+
+### Chief of staff — eval-ingest mint-if-missing
+
+Same Bearer may ensure an eval-ingest token for the Evaluator (CoS and Evaluator share a host by default):
+
+| Method | Path |
+|--------|------|
+| GET | `/api/agent-swarm/machine-tokens/eval-ingest` |
+| POST | `/api/agent-swarm/machine-tokens/eval-ingest` |
+
+GET returns status only (never the raw token). POST mints **only when missing**; if already configured (hash or `AGENT_EVAL_INGEST_TOKEN` env), returns `minted: false` with no secret. Staff rotate stays on **Agents → Evals**. CoS writes `caxton-evals/.env` on the shared machine when it receives a fresh token.
 
 ## Registry
 

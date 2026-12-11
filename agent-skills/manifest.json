@@ -14,6 +14,7 @@
     "daily-content-agent-report@v1.0": "75366549d1c4dd379ea86c2eb3db2d6b97f2838a1a313b39c5d2dbde02967ba5",
     "readable-proposal-review-report@v1.0": "113fbd40e73160b42ad0d715f40aa6c9766ab6c322c890399fa3c4aa01ca586c",
     "auditor-landings-integrity@v1.0": "9f3bc8d8832b2483ba13d799f5c81d54921c8452e65608abce5b29eddf993962",
-    "evaluator-core@v1.0": "03a43f3f7880aa6b2eb52939ca36b40dcd60dbcd03bbae3cc1a385873aaeb2dd"
+    "evaluator-core@v1.0": "03a43f3f7880aa6b2eb52939ca36b40dcd60dbcd03bbae3cc1a385873aaeb2dd",
+    "evaluator-core@v1.1": "7b0a62eed2b1f665fc2fc74e838ede4c3f8361c1e386827ef245b1a7c9415cf9"
   }
 }

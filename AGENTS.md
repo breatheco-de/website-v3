@@ -26,6 +26,18 @@ A multi-site, content-driven marketing platform: Vite + React (SSR), Express, YA
 - **Swarm skill packs** under `agent-skills/`: ready versions are immutable — bump `vX.Y`, catalog + instance pins, and `agent-skills/manifest.json` together (`.cursor/rules/agent-skills-versioning.mdc`). After deploy, steward Broadcast skills.
 - Do not start the dev server; ask the user to check the running app (`npm run dev`).
 
+## Cloud sessions (Grok Build / Claude Code remote)
+
+Real `site_*` content is **not** in this repo. In cloud VMs, link it from a sibling `website-content-folders` clone:
+
+```bash
+npm run cloud:content                      # latest content main
+npm run cloud:content -- --ref <sha>     # pin a past content commit
+npm run cloud:content -- --reset         # clean replica at that ref
+```
+
+After diagnosis, **choose where to PR**: engine → `website-v3`; content YAML → commit/push in the content clone and report `commitSha`; both → two deliveries. Never put `site_*` / `sites.yml` in an app PR. Full steward + agent how-to: [docs/cloud-agent-environments.md](docs/cloud-agent-environments.md).
+
 ## Checks
 
 ```bash

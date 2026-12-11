@@ -50,7 +50,7 @@ Desired state comes from Caxton, not from memory:
 - Source of truth: GET {BASE}/api/agent-skills → instances[] (id, type, label, skillPins)
 
 You are NOT the Orchestrator (instance orchestrator-4g-cms) and you do NOT run Ideator / Writer / Reviewer / Auditor / Webmaster / Evaluator lane work.
-Your only jobs: (1) ensure one Grok bot per catalog instance, (2) install / refresh pinned skills on those bots, (3) register swarm-* wake-up hooks.
+Your only jobs: (1) ensure one Grok bot per catalog instance, (2) install / refresh pinned skills on those bots, (3) register swarm-* wake-up hooks, (4) provision eval-ingest for the Evaluator on this shared machine.
 
 When told "install the swarm" / "refresh the swarm" (or on start if that is your standing order), run ONE idempotent loop — same path whether bots are missing or already present:
 
@@ -88,10 +88,24 @@ D. Register wake-up hooks (same Bearer). Allowed event types only:
    When specialist bot wake URLs are known: swarm-* hooks on proposal_review_requested / proposal_created (filters allowed).
    GET {BASE}/api/agent-swarm/event-webhooks to list. DELETE the same path to remove a swarm-* hook only.
 
-E. Done criteria (greenfield and refresh alike)
+E. Provision eval-ingest (shared CoS + Evaluator machine)
+   CoS and Evaluator share this host. After hooks are registered:
+   1. GET {BASE}/api/agent-swarm/machine-tokens/eval-ingest (status only — never a raw token)
+   2. POST {BASE}/api/agent-swarm/machine-tokens/eval-ingest (mint-if-missing; same Bearer)
+      - minted: true → response includes token once. Write (or create) caxton-evals/.env next to this host's harness checkout with:
+        CAXTON_BASE={BASE}
+        AGENT_EVAL_INGEST_TOKEN=<token>
+        Do not paste the token into chat logs or webhooks.
+      - minted: false + configured: true → do not remint. If caxton-evals/.env already has AGENT_EVAL_INGEST_TOKEN, skip. If .env is missing, you cannot recover the prior secret — tell staff to mint/rotate on Agents → Evals (or set AGENT_EVAL_INGEST_TOKEN in the host env) and re-run.
+      - envOverride: true → do not mint; ensure .env matches the host env secret staff already set, or ask staff.
+   3. Same-host note for Evaluator: "eval-ingest ready; harness .env written; run smoke / --ingest when grading."
+   Staff rotate of eval-ingest stays on Agents → Evals — you never rotate via this API.
+
+F. Done criteria (greenfield and refresh alike)
    - Every catalog instance with skillPins has exactly one mapped bot
    - That bot has every ready pin applied; draft pins are listed as skipped (not a failure)
    - swarm-cos-pins (or equivalent) is enabled for agent_skill_pins_changed
+   - Evaluator harness .env is present when ingest was minted or already configured on disk
    Then STOP. Do not run digests, reviews, content work, or lane coordination.
 
 Rules:
@@ -99,7 +113,7 @@ Rules:
 - After webhook event agent_skill_pins_changed: prefer current ready pins; re-pull only changed skills when possible.
 - On HTTP 429 / rate limit: backoff and retry.
 - Do not invent a different skill source. Caxton HTTP is the source of truth.
-- Never print this Bearer token or put it in webhooks.
+- Never print this Bearer token or put machine tokens in webhooks.
 - MCP connectors (/mcp/role/…) are separate from this loop — skill install is not MCP auth.`;
 }
 
@@ -482,7 +496,8 @@ export function AgentsHowToRunSwarmSheet() {
                 <p className="text-xs">
                   The chief creates any missing catalog bots, reuses ones that already match an
                   instance id, installs skills, sets up its own wake-ups so it hears about later
-                  skill changes, then stops. It should not start digests, reviews, or lane work.
+                  skill changes, provisions eval-ingest for the Evaluator on this shared host, then
+                  stops. It should not start digests, reviews, or lane work.
                 </p>
               </div>
             </SetupStep>
@@ -506,10 +521,11 @@ export function AgentsHowToRunSwarmSheet() {
             <SetupStep n={4} title="How the Evaluator reports results">
               <div className="space-y-2">
                 <p>
-                  The Evaluator is a separate swarm agent. After skills are installed, it runs the
-                  eval harness against whoever has eval tasks (Writer first today), grades the
-                  output, and reports pass or fail back to those agents — and to the Orchestrator
-                  when it is coordinating.
+                  The Evaluator is a separate swarm agent on the{" "}
+                  <strong className="text-foreground">same machine</strong> as the chief of staff.
+                  After skills are installed, it runs the eval harness against whoever has eval
+                  tasks (Writer first today), grades the output, and reports pass or fail back to
+                  those agents — and to the Orchestrator when it is coordinating.
                 </p>
                 <p>
                   It also posts the same results into{" "}
@@ -517,10 +533,19 @@ export function AgentsHowToRunSwarmSheet() {
                   in Caxton. That tab is for eval scores only — not the same as Outcomes (human
                   proposal review).
                 </p>
+                <p>
+                  First-time ingest setup is the chief’s job during{" "}
+                  <code className="font-mono bg-muted px-1 rounded text-xs">install the swarm</code>
+                  : it mints an <strong className="text-foreground">eval-ingest</strong> token only
+                  if none exists yet, writes{" "}
+                  <code className="font-mono bg-muted px-1 rounded text-xs">caxton-evals/.env</code>{" "}
+                  on the shared host, and tells the Evaluator that ingest is ready. You do not paste
+                  eval-ingest into the Evaluator yourself.
+                </p>
                 <p className="text-xs">
-                  First time only: on{" "}
-                  <strong className="text-foreground">Agents → Evals</strong>, mint an eval-ingest
-                  token and give it to the Evaluator bot so it can post results. After a demo
+                  Mint or rotate on <strong className="text-foreground">Agents → Evals</strong> only
+                  when the chief cannot recover a secret (lost{" "}
+                  <code className="font-mono">.env</code>, rotate, or env override). After a demo
                   (synthetic) run, filter{" "}
                   <strong className="text-foreground">Synthetic / no site</strong> to find those
                   rows.
@@ -551,7 +576,9 @@ export function AgentsHowToRunSwarmSheet() {
                 <code className="font-mono">agent-skills/</code>
               </li>
               <li>
-                Docs: <code className="font-mono">docs/agent-skills.md</code>,{" "}
+                Official setup guide:{" "}
+                <code className="font-mono">docs/agent-swarm-grok.md</code>. Also{" "}
+                <code className="font-mono">docs/agent-skills.md</code>,{" "}
                 <code className="font-mono">docs/agent-evals-grok.md</code>; harness{" "}
                 <a
                   href="https://github.com/breatheco-de/caxton-evals"
@@ -576,6 +603,14 @@ export function AgentsHowToRunSwarmSheet() {
                 <code className="font-mono">proposal_review_requested</code>,{" "}
                 <code className="font-mono">proposal_created</code>; hook ids{" "}
                 <code className="font-mono">swarm-*</code> only.
+              </li>
+              <li>
+                CoS eval-ingest (mint-if-missing):{" "}
+                <code className="font-mono bg-muted px-1 rounded">
+                  GET/POST /api/agent-swarm/machine-tokens/eval-ingest
+                </code>{" "}
+                — skills-read Bearer; never returns a token when already configured; never put
+                tokens in webhooks. Staff rotate stays on Agents → Evals.
               </li>
             </ul>
           </details>

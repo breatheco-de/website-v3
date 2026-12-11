@@ -281,7 +281,7 @@ Mint a **skills-read** token into the standing orders (shown once), then paste t
 
 **3. Tell the chief to install**
 
-Paste `install the swarm` as a message to the same chief bot. It runs one idempotent loop: map catalog instances → ensure a Grok bot per `instance.id`, download skill bundles from `/api/agent-skills`, apply pins, and register `swarm-*` wake-up hooks (`agent_skill_pins_changed`, and proposal events when bot URLs are known). When **Skill updates** shows on, the chief will re-pull after pin changes.
+Paste `install the swarm` as a message to the same chief bot. It runs one idempotent loop: map catalog instances → ensure a Grok bot per `instance.id`, download skill bundles from `/api/agent-skills`, apply pins, register `swarm-*` wake-up hooks (`agent_skill_pins_changed`, and proposal events when bot URLs are known), and provision **eval-ingest** for the Evaluator (mint-if-missing + write `caxton-evals/.env` on the shared CoS/Evaluator host). When **Skill updates** shows on, the chief will re-pull after pin changes. You do not paste eval-ingest into the Evaluator by default — use **Agents → Evals** only to rotate or recover a lost secret.
 
 **4. Let specialists work**
 
@@ -292,6 +292,7 @@ After skills are installed, Ideator / Writer / Reviewer (plus Auditor / Webmaste
 | Go deeper | Link |
 |---|---|
 | Org chart + how-to (in app) | **Agents → Org Chart** |
+| Grok swarm setup (canonical) | [docs/agent-swarm-grok.md](docs/agent-swarm-grok.md) |
 | Staff swarm guide | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
 | Skills HTTP API / bundles | [docs/agent-skills.md](docs/agent-skills.md) |
 | MCP tools + envelopes | [mcp-server/README.md](mcp-server/README.md) |
@@ -355,9 +356,11 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | Build a new section component | [shared/component-registry/README.md](shared/component-registry/README.md) |
 | Connect an AI agent | [mcp-server/README.md](mcp-server/README.md) |
 | Understand Ideator / Writer / Reviewer | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
+| Configure the Grok agent swarm | [docs/agent-swarm-grok.md](docs/agent-swarm-grok.md) |
 | Skill packs and HTTP install | [docs/agent-skills.md](docs/agent-skills.md) |
 | Ask the swarm for reports | [docs/staff/asking-caxton-for-reports.md](docs/staff/asking-caxton-for-reports.md) |
 | Work on Caxton with a coding agent | [AGENTS.md](AGENTS.md) |
+| Work in Grok Build / Claude Code cloud (real content) | [docs/cloud-agent-environments.md](docs/cloud-agent-environments.md) |
 
 ## Contributing
 

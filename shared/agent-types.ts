@@ -201,7 +201,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "evaluator-core",
     type: "evaluator",
     label: "4geeks.com evaluator",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
 ] as const;
@@ -302,7 +302,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     id: "evaluator-caxton",
     type: "evaluator",
     label: "Evaluator: Caxton",
-    skillPins: [{ skillId: "evaluator-core", version: "v1.0" }],
+    skillPins: [{ skillId: "evaluator-core", version: "v1.1" }],
   },
 ] as const;
 

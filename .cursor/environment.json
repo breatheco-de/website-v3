@@ -1,0 +1,6 @@
+{
+  "install": "export CAXTON_CLOUD_REMOTE=1; if [ -d website-v3 ]; then cd website-v3; fi; npm ci && npm run cloud:content",
+  "repositoryDependencies": [
+    "github.com/breatheco-de/website-content-folders"
+  ]
+}
