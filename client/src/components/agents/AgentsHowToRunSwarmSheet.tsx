@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconBook, IconCopy, IconKey, IconLoader2 } from "@tabler/icons-react";
+import { IconBook, IconCopy, IconKey, IconLoader2, IconBell } from "@tabler/icons-react";
 import { isSwarmWebhookHookId } from "@shared/cos-event-webhooks";
 import { Accordion } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
@@ -44,36 +44,63 @@ function resolveSwarmBaseUrl(opts: {
 function buildChiefOrders(baseUrl: string, skillsReadToken: string): string {
   return `You are the swarm chief of staff — Grok bootstrap only.
 
-Your jobs for Caxton: (1) install / refresh agent skills, (2) register swarm-* event webhooks so bots wake on the right events. You are NOT the Orchestrator.
-The Orchestrator (instance orchestrator-4g-cms) is a separate bot that coordinates Ideator, Writer, and Reviewer after skills are installed. Do not take on that role.
+Desired state comes from Caxton, not from memory:
+- Caxton base URL: ${baseUrl}
+- Auth: Authorization: Bearer ${skillsReadToken}
+- Source of truth: GET {BASE}/api/agent-skills → instances[] (id, type, label, skillPins)
 
-Caxton base URL: ${baseUrl}
-Auth: Authorization: Bearer ${skillsReadToken}
+You are NOT the Orchestrator (instance orchestrator-4g-cms) and you do NOT run Ideator / Writer / Reviewer / Auditor / Webmaster / Evaluator lane work.
+Your only jobs: (1) ensure one Grok bot per catalog instance, (2) install / refresh pinned skills on those bots, (3) register swarm-* wake-up hooks.
 
-When told "install / refresh the swarm" (or on start if that is your standing order):
+When told "install the swarm" / "refresh the swarm" (or on start if that is your standing order), run ONE idempotent loop — same path whether bots are missing or already present:
 
-1. GET {BASE}/api/agent-skills
-2. For EVERY instance in the catalog that has skillPins:
-   a. Resolve each pin's type from catalog.skills (match skillId)
-   b. GET {BASE}/api/agent-skills/{type}/{skillId}/{version}/bundle
-   c. Unpack tar.gz (temp dir → atomic swap into that bot's skill folder)
-3. If you can reach other Grok bots: fan out — tell each instance bot to apply its pins, or write into their skill dirs yourself
-4. Register wake-up hooks (same Bearer). Only these event types are allowed:
+A. Inventory
+   1. GET {BASE}/api/agent-skills
+   2. List Grok bots you can see (names / ids / wake URLs you already manage)
+   3. Map instance.id → bot (match stable name = instance.id, or an explicit mapping you already stored)
+   You (chief of staff) are outside the catalog — do not create a second CoS from this loop.
+
+B. Ensure bots (create-if-absent, reuse-if-present)
+   For EVERY instance in the catalog that has skillPins:
+   - If a bot already maps to instance.id: keep it. Do not duplicate.
+   - If none: create a Grok bot whose stable key/name is instance.id (display name may be instance.label; type hint = instance.type).
+   - Do not invent bots beyond the catalog.
+   - Do not delete bots that are not in the catalog unless staff explicitly asked.
+   - If create fails for an instance: continue others, report which instance.id failed.
+
+C. Install / refresh skills
+   For EVERY ensured instance:
+   a. Resolve each pin from catalog.skills (match skillId) — use type + version from the catalog row
+   b. Skip pins where catalog.skills[].ready is false (draft). Report them as skipped; do not download.
+      Bearer GETs for draft bundles return 403 Skill not ready.
+   c. For each ready pin: GET {BASE}/api/agent-skills/{type}/{skillId}/{version}/bundle
+   d. Unpack tar.gz (temp dir → atomic swap into that bot's skill folder)
+   Prefer re-pulling only changed ready pins when you already know prior versions.
+
+D. Register wake-up hooks (same Bearer). Allowed event types only:
    - agent_skill_pins_changed
    - proposal_review_requested
    - proposal_created
    Hook ids MUST start with swarm- (e.g. swarm-cos-pins). You cannot change staff hooks.
    PUT {BASE}/api/agent-swarm/event-webhooks/{eventType}/{hookId}
    Body JSON: { "enabled": true, "url": "<bot wake URL>", optional "filter", "headers", throttle fields }
-   Canonical example: PUT …/agent_skill_pins_changed/swarm-cos-pins with your own pin-change URL.
-   When you know reviewer/writer bot URLs: swarm-* hooks on proposal_review_requested / proposal_created (filters allowed).
-   GET {BASE}/api/agent-swarm/event-webhooks to list your swarm hooks. DELETE the same path to remove a swarm-* hook only.
-5. Prefer current pins after webhook event agent_skill_pins_changed; re-pull only changed skills when possible
-6. On HTTP 429 / rate limit: backoff and retry
-7. Stop after install/refresh and hook registration. Do not run digests, reviews, content work, or lane coordination — those belong to the installed specialists (and the Orchestrator for Ideator/Writer/Reviewer).
+   Always register your own pin-change hook: PUT …/agent_skill_pins_changed/swarm-cos-pins with your CoS wake URL.
+   When specialist bot wake URLs are known: swarm-* hooks on proposal_review_requested / proposal_created (filters allowed).
+   GET {BASE}/api/agent-swarm/event-webhooks to list. DELETE the same path to remove a swarm-* hook only.
 
-Do not invent a different skill source. Caxton HTTP is the source of truth.
-Never print this Bearer token or put it in webhooks.`;
+E. Done criteria (greenfield and refresh alike)
+   - Every catalog instance with skillPins has exactly one mapped bot
+   - That bot has every ready pin applied; draft pins are listed as skipped (not a failure)
+   - swarm-cos-pins (or equivalent) is enabled for agent_skill_pins_changed
+   Then STOP. Do not run digests, reviews, content work, or lane coordination.
+
+Rules:
+- Prefer ensure over recreate. Re-running this prompt must be safe.
+- After webhook event agent_skill_pins_changed: prefer current ready pins; re-pull only changed skills when possible.
+- On HTTP 429 / rate limit: backoff and retry.
+- Do not invent a different skill source. Caxton HTTP is the source of truth.
+- Never print this Bearer token or put it in webhooks.
+- MCP connectors (/mcp/role/…) are separate from this loop — skill install is not MCP auth.`;
 }
 
 const INSTALL_SWARM_PROMPT = "install the swarm";
@@ -85,6 +112,7 @@ export function AgentsHowToRunSwarmSheet() {
   const [statusPopoverOpen, setStatusPopoverOpen] = useState(false);
   const [skillsReadToken, setSkillsReadToken] = useState<string | null>(null);
   const [pasteConfirmOpen, setPasteConfirmOpen] = useState(false);
+  const [broadcastConfirmOpen, setBroadcastConfirmOpen] = useState(false);
 
   const localDev = typeof window !== "undefined" && isLocalOrigin(window.location.origin);
 
@@ -150,6 +178,29 @@ export function AgentsHowToRunSwarmSheet() {
     },
   });
 
+  const notifyPinsMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/agent-skills/notify-pins-changed", {});
+      return res.json() as Promise<{ ok: boolean; eventId: string; type: string }>;
+    },
+    onSuccess: (body) => {
+      setBroadcastConfirmOpen(false);
+      toast({
+        title: "Skills broadcast",
+        description: pinChangeHookRegistered
+          ? `Emitted ${body.type}. The chief should wake and refresh ready skill pins.`
+          : `Emitted ${body.type}, but Skill updates are not set up yet — the chief may not be listening.`,
+      });
+    },
+    onError: (err: Error) => {
+      toast({
+        title: "Broadcast failed",
+        description: err.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const chiefOrders =
     baseUrl && skillsReadToken ? buildChiefOrders(baseUrl, skillsReadToken) : null;
 
@@ -171,81 +222,100 @@ export function AgentsHowToRunSwarmSheet() {
 
   return (
     <>
-      <Popover open={statusPopoverOpen} onOpenChange={setStatusPopoverOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex h-9 shrink-0 items-stretch"
-            aria-label={
-              pinChangeHookRegistered
-                ? "Skill updates on — what this means"
-                : "Skill updates not set up — what this means"
-            }
-            data-testid="badge-pin-change-hook-readiness"
-          >
-            <Badge
-              variant="outline"
-              className={cn(
-                "h-full cursor-pointer gap-1.5 rounded-md border px-3 text-xs font-medium shadow-none",
+      <div className="flex flex-wrap items-center gap-2">
+        <Popover open={statusPopoverOpen} onOpenChange={setStatusPopoverOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex h-9 shrink-0 items-stretch"
+              aria-label={
                 pinChangeHookRegistered
-                  ? "border-status-online/35 bg-status-online/10 text-status-online"
-                  : "border-destructive/35 bg-destructive/10 text-destructive",
-              )}
+                  ? "Skill updates on — what this means"
+                  : "Skill updates not set up — what this means"
+              }
+              data-testid="badge-pin-change-hook-readiness"
             >
-              <span
+              <Badge
+                variant="outline"
                 className={cn(
-                  "h-1.5 w-1.5 shrink-0 rounded-full",
-                  pinChangeHookRegistered ? "bg-status-online" : "bg-destructive",
+                  "h-full cursor-pointer gap-1.5 rounded-md border px-3 text-xs font-medium shadow-none",
+                  pinChangeHookRegistered
+                    ? "border-status-online/35 bg-status-online/10 text-status-online"
+                    : "border-destructive/35 bg-destructive/10 text-destructive",
                 )}
-                aria-hidden
-              />
-              Skill updates {pinChangeHookRegistered ? "on" : "not set up"}
-            </Badge>
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          className="w-80 space-y-3 text-sm"
-          align="end"
-          data-testid="popover-pin-change-hook-readiness"
-        >
-          {pinChangeHookRegistered ? (
-            <>
-              <p className="font-medium text-foreground">Skill updates are on</p>
-              <p className="text-muted-foreground leading-5">
-                The chief of staff will wake when skills change in Caxton and can refresh the
-                swarm. You do not need to wire anything else for that.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-medium text-foreground">Skill updates are not set up</p>
-              <p className="text-muted-foreground leading-5">
-                The chief of staff is not listening for skill changes yet. That is normal before
-                the first install — it does not mean the bot is “down.”
-              </p>
-              <p className="text-muted-foreground leading-5">
-                <strong className="text-foreground">How to fix:</strong> open the how-to, finish
-                steps 1 and 2 (paste standing orders, then paste{" "}
-                <code className="font-mono bg-muted px-1 rounded text-xs">install the swarm</code>{" "}
-                into the chief). The chief turns this on during install. Do not create webhooks by
-                hand. If you already installed and this is still red, check that you did not rotate
-                the skills-read token without pasting the new one into the chief.
-              </p>
-            </>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full gap-1.5"
-            onClick={openHowToSheet}
-            data-testid="button-how-to-run-swarm"
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    pinChangeHookRegistered ? "bg-status-online" : "bg-destructive",
+                  )}
+                  aria-hidden
+                />
+                Skill updates {pinChangeHookRegistered ? "on" : "not set up"}
+              </Badge>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            className="w-80 space-y-3 text-sm"
+            align="end"
+            data-testid="popover-pin-change-hook-readiness"
           >
-            <IconBook className="h-3.5 w-3.5" />
-            How to run the swarm
-          </Button>
-        </PopoverContent>
-      </Popover>
+            {pinChangeHookRegistered ? (
+              <>
+                <p className="font-medium text-foreground">Skill updates are on</p>
+                <p className="text-muted-foreground leading-5">
+                  The chief of staff will wake when you broadcast after a skill deploy and can
+                  refresh the swarm. Deploy does not broadcast by itself — use Broadcast skills.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-medium text-foreground">Skill updates are not set up</p>
+                <p className="text-muted-foreground leading-5">
+                  The chief of staff is not listening for skill changes yet. That is normal before
+                  the first install — it does not mean the bot is “down.”
+                </p>
+                <p className="text-muted-foreground leading-5">
+                  <strong className="text-foreground">How to fix:</strong> open the how-to, finish
+                  steps 1 and 2 (paste standing orders, then paste{" "}
+                  <code className="font-mono bg-muted px-1 rounded text-xs">install the swarm</code>{" "}
+                  into the chief). The chief turns this on during install. Do not create webhooks by
+                  hand. If you already installed and this is still red, check that you did not rotate
+                  the skills-read token without pasting the new one into the chief.
+                </p>
+              </>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full gap-1.5"
+              onClick={openHowToSheet}
+              data-testid="button-how-to-run-swarm"
+            >
+              <IconBook className="h-3.5 w-3.5" />
+              How to run the swarm
+            </Button>
+          </PopoverContent>
+        </Popover>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-9 gap-1.5"
+          disabled={notifyPinsMutation.isPending}
+          onClick={() => setBroadcastConfirmOpen(true)}
+          title="After deploying new skill versions, tell the chief to re-pull ready pins. Does not change live site content."
+          data-testid="button-broadcast-skills"
+        >
+          {notifyPinsMutation.isPending ? (
+            <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <IconBell className="h-3.5 w-3.5" />
+          )}
+          Broadcast skills
+        </Button>
+      </div>
 
     <Sheet
       open={open}
@@ -264,15 +334,17 @@ export function AgentsHowToRunSwarmSheet() {
         <SheetHeader className="p-6 pb-4 border-b space-y-1.5 text-left">
           <SheetTitle>How to run the swarm</SheetTitle>
           <SheetDescription>
-            The Grok chief of staff bootstraps skills and registers swarm wake-up hooks. It is not
-            the Orchestrator.
+            The Grok chief of staff ensures one bot per org-chart instance (creates missing,
+            reuses existing), installs skills, and registers swarm wake-up hooks. It is not the
+            Orchestrator.
           </SheetDescription>
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4 text-sm text-muted-foreground leading-relaxed">
           <p>
             <strong className="text-foreground">Chief of staff</strong> is the first Grok bot —
-            skill install/refresh and swarm hook registration only.{" "}
+            ensure bots for every catalog instance, install/refresh skills, and register swarm
+            hooks. Same loop whether bots are missing or already there.{" "}
             <strong className="text-foreground">Orchestrator</strong> is a separate swarm agent
             that leads Ideator, Writer, and Reviewer after skills are in place. Auditor and
             Webmaster sit under the swarm as peers. MCP roles (
@@ -286,8 +358,9 @@ export function AgentsHowToRunSwarmSheet() {
           >
             <strong className="text-foreground">Already have a swarm?</strong> You can still use
             these steps to refresh. Re-pasting standing orders or saying{" "}
-            <code className="font-mono bg-muted px-1 rounded">install the swarm</code> updates
-            skills and wake-ups — it does not wipe Ideator/Writer/Reviewer work. Do{" "}
+            <code className="font-mono bg-muted px-1 rounded">install the swarm</code> reuses
+            existing bots, fills any gaps, and refreshes skills and wake-ups — it does not wipe
+            Ideator/Writer/Reviewer work or duplicate bots. Do{" "}
             <strong className="text-foreground">not</strong> mint or rotate a token unless you
             mean to: that replaces the old secret and the chief (and Evaluator) stop working until
             you paste the new one into the bot.
@@ -302,7 +375,8 @@ export function AgentsHowToRunSwarmSheet() {
               <div className="space-y-3">
                 <p>
                   Mint a skills-read token into the orders, then copy and paste them into the chief
-                  of staff’s standing instructions — not the Orchestrator’s.
+                  of staff’s standing instructions — not the Orchestrator’s. Those orders tell the
+                  chief to ensure bots from the catalog, then install skills.
                 </p>
                 {chiefOrders ? (
                   <div className="space-y-2">
@@ -406,17 +480,27 @@ export function AgentsHowToRunSwarmSheet() {
                   </pre>
                 </div>
                 <p className="text-xs">
-                  The chief installs the skills, sets up its own wake-ups so it hears about later
+                  The chief creates any missing catalog bots, reuses ones that already match an
+                  instance id, installs skills, sets up its own wake-ups so it hears about later
                   skill changes, then stops. It should not start digests, reviews, or lane work.
                 </p>
               </div>
             </SetupStep>
 
-            <SetupStep n={3} title="Nothing else to wire for updates">
-              You do not create wake-ups by hand. After a successful install, the{" "}
-              <strong className="text-foreground">Skill updates</strong> badge on this page should
-              turn green. Day to day, leave it alone unless install failed or the badge still says
-              not set up — click the badge for what that means and how to fix it.
+            <SetupStep n={3} title="After a skill deploy, click Broadcast skills">
+              <div className="space-y-2">
+                <p>
+                  You do not create wake-ups by hand. After a successful install, the{" "}
+                  <strong className="text-foreground">Skill updates</strong> badge should turn green.
+                </p>
+                <p>
+                  Redeploying the site ships new skill versions, but the chief does not wake
+                  automatically. Use{" "}
+                  <strong className="text-foreground">Broadcast skills</strong> (next to the badge) so
+                  listening bots re-pull <em>ready</em> pins. Draft skills stay on the org chart for
+                  staff preview and are not installed until marked ready.
+                </p>
+              </div>
             </SetupStep>
 
             <SetupStep n={4} title="How the Evaluator reports results">
@@ -479,7 +563,8 @@ export function AgentsHowToRunSwarmSheet() {
                 </a>
               </li>
               <li>
-                Fan-out to other bots is Grok-side only — Caxton does not push onto bot disks.
+                Creating/listing Grok bots and writing skill dirs is Grok-side only — Caxton serves
+                the catalog and bundles; it does not push onto bot disks.
               </li>
               <li>
                 CoS webhooks:{" "}
@@ -505,7 +590,7 @@ export function AgentsHowToRunSwarmSheet() {
           <DialogDescription className="text-left space-y-2">
             <span className="block">
               Paste them into the chief of staff agent’s standing instructions (the first Grok bot
-              that bootstraps skills).
+              that ensures the roster and installs skills).
             </span>
             <span className="block">
               Do not paste them into the Orchestrator — that bot only coordinates Ideator, Writer,
@@ -520,6 +605,50 @@ export function AgentsHowToRunSwarmSheet() {
             data-testid="button-chief-orders-copied-ok"
           >
             Got it
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={broadcastConfirmOpen} onOpenChange={setBroadcastConfirmOpen}>
+      <DialogContent className="max-w-md" data-testid="dialog-broadcast-skills">
+        <DialogHeader>
+          <DialogTitle>Broadcast skills?</DialogTitle>
+          <DialogDescription className="text-left space-y-2">
+            <span className="block">
+              Confirming wakes the chief of staff (and any bots listening for skill updates) so they
+              re-pull <em>ready</em> skill pins after a deploy.
+            </span>
+            <span className="block">
+              This does not change live site content, publish pages, or install draft skills.
+              {pinChangeHookRegistered
+                ? null
+                : " Skill updates are not set up yet — the chief may not be listening."}
+            </span>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={notifyPinsMutation.isPending}
+            onClick={() => setBroadcastConfirmOpen(false)}
+            data-testid="button-broadcast-skills-cancel"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={notifyPinsMutation.isPending}
+            onClick={() => notifyPinsMutation.mutate()}
+            data-testid="button-broadcast-skills-confirm"
+          >
+            {notifyPinsMutation.isPending ? (
+              <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <IconBell className="h-3.5 w-3.5" />
+            )}
+            Broadcast skills
           </Button>
         </DialogFooter>
       </DialogContent>

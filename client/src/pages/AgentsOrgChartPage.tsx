@@ -590,7 +590,9 @@ function OrgChartPanel() {
             <p className="text-sm text-muted-foreground leading-relaxed">
               Orchestrator sits above Ideator, Writer, and Reviewer. Auditor and Webmaster sit under the
               swarm as peers. Expand a type for instances and pinned skills — click a skill to preview
-              (logged-in only). MCP roles are separate. Draft means not confirmed yet.
+              (logged-in only). MCP roles are separate. Draft skills show here for staff but the swarm
+              does not download them until they are marked ready; after a skill deploy use Notify
+              swarm.
             </p>
             <SwarmOrchestratorLogos />
           </div>

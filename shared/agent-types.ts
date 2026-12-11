@@ -326,11 +326,17 @@ export function resolveSkillPinVersion(skillId: string, version?: string): strin
   return version;
 }
 
-/** Validate every instance pin exists in AGENT_SKILLS with matching type. */
-export function validateAgentSkillPins(): string[] {
+/**
+ * Validate instance pins against a skill catalog: known id, matching type,
+ * and lockstep version (pin.version === catalog version).
+ */
+export function collectPinValidationErrors(
+  instances: readonly AgentInstanceDef[],
+  skills: readonly AgentSkillMeta[],
+): string[] {
   const errors: string[] = [];
-  const byId = new Map(AGENT_SKILLS.map((s) => [s.skillId, s]));
-  for (const inst of AGENT_INSTANCES) {
+  const byId = new Map(skills.map((s) => [s.skillId, s]));
+  for (const inst of instances) {
     for (const pin of inst.skillPins) {
       const meta = byId.get(pin.skillId);
       if (!meta) {
@@ -342,7 +348,17 @@ export function validateAgentSkillPins(): string[] {
           `Instance ${inst.id} (type ${inst.type}) pins ${pin.skillId} typed as ${meta.type}`,
         );
       }
+      if (pin.version !== meta.version) {
+        errors.push(
+          `Instance ${inst.id} pins ${pin.skillId}@${pin.version} but catalog is ${meta.version} (lockstep required)`,
+        );
+      }
     }
   }
   return errors;
+}
+
+/** Validate every instance pin exists in AGENT_SKILLS with matching type and version. */
+export function validateAgentSkillPins(): string[] {
+  return collectPinValidationErrors(AGENT_INSTANCES, AGENT_SKILLS);
 }

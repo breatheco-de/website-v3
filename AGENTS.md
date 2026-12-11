@@ -23,6 +23,7 @@ A multi-site, content-driven marketing platform: Vite + React (SSR), Express, YA
 - **`site_*` edits are pushed to the content repo in the same task**, with a commit SHA (`.cursor/rules/site-content-github.mdc`). App-repo commits only when the user asks.
 - **New API routes** use `api.*` with a rate policy (`.cursor/rules/api-rate-limits.mdc`).
 - **One-off production data fixes** are numbered migrations (`.cursor/rules/production-migrations.mdc`).
+- **Swarm skill packs** under `agent-skills/`: ready versions are immutable — bump `vX.Y`, catalog + instance pins, and `agent-skills/manifest.json` together (`.cursor/rules/agent-skills-versioning.mdc`). After deploy, steward Broadcast skills.
 - Do not start the dev server; ask the user to check the running app (`npm run dev`).
 
 ## Checks
@@ -31,5 +32,6 @@ A multi-site, content-driven marketing platform: Vite + React (SSR), Express, YA
 npm run build
 npm test
 npm run check:section-spacing               # no outer vertical padding/margin in section variants
+npm run check:agent-skills                  # pins lockstep, frontmatter, content hashes
 npm run schema:sync -- --component=<type>   # after registry schema changes
 ```

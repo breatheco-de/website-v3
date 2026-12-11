@@ -19,12 +19,23 @@ import {
 import { getAgentSkillMeta } from "@shared/agent-types";
 import * as userStore from "../user-store";
 import { emitAgentSkillPinsChanged } from "../agent-skills/emit-pins-changed";
+import {
+  draftBlockedForMachine,
+  type SkillsReadVia,
+} from "../agent-skills/ready-gate";
 
-async function allowSkillsRead(req: Request, res: Response): Promise<boolean> {
+type SkillsReadAuth = { ok: false } | { ok: true; via: SkillsReadVia };
+
+async function resolveSkillsReadAuth(req: Request, res: Response): Promise<SkillsReadAuth> {
   const bearer = extractBearer(req);
-  if (verifyMachineToken("skills_read", bearer)) return true;
+  if (verifyMachineToken("skills_read", bearer)) return { ok: true, via: "skills_read" };
   const auth = await requireStaffSession(req, res);
-  return auth.authorized;
+  if (!auth.authorized) return { ok: false };
+  return { ok: true, via: "staff" };
+}
+
+function sendDraftForbidden(res: Response, skillId: string): void {
+  res.status(403).json({ error: "Skill not ready", skillId, ready: false });
 }
 
 function cacheHeaders(res: Response, immutable: boolean): void {
@@ -37,7 +48,8 @@ function cacheHeaders(res: Response, immutable: boolean): void {
 
 export function registerAgentSkillsRoutes(app: Express): void {
   api.get(app, "/api/agent-skills", { rate: "publicRead" }, async (req, res) => {
-    if (!(await allowSkillsRead(req, res))) {
+    const auth = await resolveSkillsReadAuth(req, res);
+    if (!auth.ok) {
       if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
       return;
     }
@@ -46,7 +58,8 @@ export function registerAgentSkillsRoutes(app: Express): void {
   });
 
   api.get(app, "/api/agent-skills/pins", { rate: "publicRead" }, async (req, res) => {
-    if (!(await allowSkillsRead(req, res))) {
+    const auth = await resolveSkillsReadAuth(req, res);
+    if (!auth.ok) {
       if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
       return;
     }
@@ -59,8 +72,14 @@ export function registerAgentSkillsRoutes(app: Express): void {
     "/api/agent-skills/:type/:skill/:version/SKILL.md",
     { rate: "publicRead" },
     async (req, res) => {
-      if (!(await allowSkillsRead(req, res))) {
+      const auth = await resolveSkillsReadAuth(req, res);
+      if (!auth.ok) {
         if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
+        return;
+      }
+      const meta = getAgentSkillMeta(String(req.params.skill));
+      if (draftBlockedForMachine(meta, auth.via)) {
+        sendDraftForbidden(res, meta.skillId);
         return;
       }
       const resolved = resolveSkillVersionDir(
@@ -85,13 +104,18 @@ export function registerAgentSkillsRoutes(app: Express): void {
 
   // Pin alias without version segment: /api/agent-skills/:type/:skill/SKILL.md
   api.get(app, "/api/agent-skills/:type/:skill/SKILL.md", { rate: "publicRead" }, async (req, res) => {
-    if (!(await allowSkillsRead(req, res))) {
+    const auth = await resolveSkillsReadAuth(req, res);
+    if (!auth.ok) {
       if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
       return;
     }
     const meta = getAgentSkillMeta(String(req.params.skill));
     if (!meta || meta.type !== req.params.type) {
       res.status(404).json({ error: "Skill not found" });
+      return;
+    }
+    if (draftBlockedForMachine(meta, auth.via)) {
+      sendDraftForbidden(res, meta.skillId);
       return;
     }
     const resolved = resolveSkillVersionDir(meta.type, meta.skillId, meta.version);
@@ -110,8 +134,14 @@ export function registerAgentSkillsRoutes(app: Express): void {
     "/api/agent-skills/:type/:skill/:version/file",
     { rate: "publicRead" },
     async (req, res) => {
-      if (!(await allowSkillsRead(req, res))) {
+      const auth = await resolveSkillsReadAuth(req, res);
+      if (!auth.ok) {
         if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
+        return;
+      }
+      const meta = getAgentSkillMeta(String(req.params.skill));
+      if (draftBlockedForMachine(meta, auth.via)) {
+        sendDraftForbidden(res, meta.skillId);
         return;
       }
       const resolved = resolveSkillVersionDir(
@@ -139,8 +169,14 @@ export function registerAgentSkillsRoutes(app: Express): void {
     "/api/agent-skills/:type/:skill/:version/bundle",
     { rate: "publicRead" },
     async (req, res) => {
-      if (!(await allowSkillsRead(req, res))) {
+      const auth = await resolveSkillsReadAuth(req, res);
+      if (!auth.ok) {
         if (!res.headersSent) res.status(401).json({ error: "Authorization required" });
+        return;
+      }
+      const meta = getAgentSkillMeta(String(req.params.skill));
+      if (draftBlockedForMachine(meta, auth.via)) {
+        sendDraftForbidden(res, meta.skillId);
         return;
       }
       const resolved = resolveSkillVersionDir(

@@ -44,6 +44,8 @@
 - [How it works](#how-it-works)
 - [Features](#features)
 - [Agent-native: let AI run your website](#agent-native-let-ai-run-your-website)
+  - [How the swarm works](#how-the-swarm-works)
+  - [Set up the swarm](#set-up-the-swarm)
 - [Authentication](#authentication)
 - [Deploy](#deploy)
 - [Documentation](#documentation)
@@ -62,10 +64,13 @@ Caxton is a **self-hosted CMS** where your website lives in a Git repo you contr
 - **Pages are built from versioned React components**, each with a Zod schema that drives validation, the admin UI and the AI tooling.
 - **Staff use a visual admin UI. Agents use MCP.** Both hit the same validation, so an agent can't write anything a human couldn't.
 - **It runs as a Node web process plus a Sidequest worker.** Embedded SQLite, no database server, no platform subscription — a modest VPS is enough.
+- **Durability without a content database.** Pages rehydrate from Git; media from object storage when configured. A new VPS or wiped disk can come back — no Postgres required for the site.
 
 The name comes from William Caxton, who brought the printing press to England. The idea is the same: **own the means of publishing.**
 
 > **Dual write path:** The admin UI and MCP hit the **same validation** and both produce **Git commits**. There is no separate content database behind the editor.
+
+> **Git + object storage as the durable plane:** Each release rehydrates `site_*` from your content GitHub (and media/sidecars from GCS when configured). Optional **Backup open work to cloud** restores open proposals, staff sessions, and MCP login after a host wipe — normal code updates that keep the data disk do not need it. Details: [docs/vps.md](docs/vps.md), [docs/runbooks/survive-redeploys.md](docs/runbooks/survive-redeploys.md).
 
 ## Project status
 
@@ -211,26 +216,86 @@ Engineering thesis (invariants, outbox, deploy gates): **[CAXTON_ENGINEERING.md]
 | **AI** | Content adaptation, translation, brand-voice context, any OpenRouter-compatible model |
 | **Agents** | 80+ capability-gated MCP tools, role connectors, mutate envelope, `bootstrap_agent` |
 | **Analytics** | GTM and server-side GTM — [docs/gtm-analytics-setup.md](docs/gtm-analytics-setup.md) |
-| **Ops** | Content validators, diagnostics jobs, transactional outbox → Sidequest, atomic VPS deploys, MCP stress harness |
+| **Ops** | Content validators, diagnostics jobs, transactional outbox → Sidequest, atomic VPS deploys, Git/GCS rehydrate on release, MCP stress harness |
 | **Multi-site** | One deployment, many domains, one content repo each — [docs/multi-site.md](docs/multi-site.md) |
 
 ## Agent-native: let AI run your website
 
-Caxton ships an **MCP server**, so Claude, Cursor or any MCP client can operate your site as a first-class user:
+Caxton ships an **MCP server**, so Claude, Cursor or any MCP client can operate your site as a first-class user — not by guessing at HTML, but through the same schema-validated pipeline staff use.
 
 ```bash
 npm run mcp
 ```
 
-**Hierarchical swarm, not a single freestyle bot.** Eight seeded roles (orchestrator, copy, SEO, layout, translator, media, proposal reviewer, publisher) enforce separation of duties: authors draft and file proposals; reviewers apply; publishers go live. Production mutating tools require **role connectors** (`/mcp/role/:roleId`). Per-user MCP read/write toggles and content-write quotas keep multi-agent bursts honest.
-
-Agents get typed tools — `list_entries`, `update_fields`, `add_section`, `translate_entry`, `run_entry_diagnostics`, `test_redirect` and more — with capability-scoped permissions. Every mutating tool returns structured `warnings`, `side_effects` and `next_actions`, so the agent knows what it did *not* do and what to call next. Call `bootstrap_agent` near the start of a run for playbook + recent changelog.
+Agents get typed tools — `list_entries`, `update_fields`, `add_section`, `translate_entry`, `run_entry_diagnostics`, `test_redirect` and more. Every mutating tool returns structured `warnings`, `side_effects` and `next_actions`, so the agent knows what it did *not* do and what to call next. Call `bootstrap_agent` near the start of a run for playbook + recent changelog.
 
 > "Translate the pricing page to Spanish, then check for redirect conflicts."
 
 One prompt, and the result lands as a reviewable commit (or a proposal) in your content repo.
 
-Full tool reference: **[mcp-server/README.md](mcp-server/README.md)** · Local connection tokens: [docs/local-connection-token.md](docs/local-connection-token.md) · Staff guide: [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md)
+### How the swarm works
+
+Caxton is built for a **content swarm** — specialized bots with pinned skills, not one freestyle assistant. You see them on **Agents → Org Chart**.
+
+```text
+                    Orchestrator
+                         │
+          ┌──────────────┼──────────────┐
+          ▼              ▼              ▼
+       Ideator         Writer        Reviewer
+   (files ideas)   (writes drafts)  (reviews proposals)
+
+              Also under the swarm
+          ┌────────────┴────────────┐
+          ▼                         ▼
+       Auditor                   Webmaster
+```
+
+| Type | What it does |
+|---|---|
+| **Orchestrator** | Boss of Ideator / Writer / Reviewer — coordinates stalls, overlaps, digests; read-oriented by default |
+| **Ideator** | Researches opportunities and files CMS **idea** proposals (lanes like current demand, future demand, refresh, AI visibility) |
+| **Writer** | Turns approved ideas into page copy by funnel stage (TOFU / MOFU / BOFU) |
+| **Reviewer** | Reviews proposals and produces readable review reports |
+| **Auditor** | Audits landings / site integrity; files findings when needed |
+| **Webmaster** | Site structure and technical SEO ops |
+| **Evaluator** | Runs evals against swarm skills and reports pass/fail on **Agents → Evals** — does not write CMS content |
+
+**Typical flow:** Ideator files an idea → staff (or Reviewer path) greenlights → Writer drafts on a private version → Reviewer / staff Apply → someone Promotes so visitors see it. Filing an idea or edits proposal does **not** change the live site.
+
+Skills live in the engine pack under `agent-skills/<type>/…` (not in `site_*` content git). Each instance pins which playbooks it runs. MCP connectors (`/mcp/role/…`) are how a bot authenticates and which tools it may call — separate from the org-chart type.
+
+Staff job-by-job flows: **[docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md)**.
+
+### Set up the swarm
+
+Staff path is **Agents → Org Chart → How to run the swarm**. That sheet walks the Grok **chief of staff** bootstrap: ensure one bot per catalog instance (create if missing, reuse if present), install skills, register wake-up hooks. The chief is **not** the Orchestrator.
+
+**1. Open the how-to in Caxton**
+
+Sign in as steward. Go to **Agents → Org Chart** and open **How to run the swarm**.
+
+**2. Paste bootstrap orders into the chief of staff**
+
+Mint a **skills-read** token into the standing orders (shown once), then paste those orders into the chief of staff bot — not into the Orchestrator. Do not rotate the token unless you mean to; a new secret breaks the chief (and Evaluator) until you paste it again.
+
+**3. Tell the chief to install**
+
+Paste `install the swarm` as a message to the same chief bot. It runs one idempotent loop: map catalog instances → ensure a Grok bot per `instance.id`, download skill bundles from `/api/agent-skills`, apply pins, and register `swarm-*` wake-up hooks (`agent_skill_pins_changed`, and proposal events when bot URLs are known). When **Skill updates** shows on, the chief will re-pull after pin changes.
+
+**4. Let specialists work**
+
+After skills are installed, Ideator / Writer / Reviewer (plus Auditor / Webmaster) run their lanes. The Orchestrator coordinates that content line. Each bot still needs its own MCP connector for CMS tools.
+
+**Already have a swarm?** Re-pasting orders or `install the swarm` reuses existing bots, fills gaps, and refreshes skills and hooks — it does not wipe Ideator/Writer/Reviewer work or duplicate bots.
+
+| Go deeper | Link |
+|---|---|
+| Org chart + how-to (in app) | **Agents → Org Chart** |
+| Staff swarm guide | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
+| Skills HTTP API / bundles | [docs/agent-skills.md](docs/agent-skills.md) |
+| MCP tools + envelopes | [mcp-server/README.md](mcp-server/README.md) |
+| Local MCP / first-admin | [docs/local-connection-token.md](docs/local-connection-token.md) |
 
 ## Authentication
 
@@ -244,7 +309,7 @@ Staff sign-in is **GitHub OAuth** when a GitHub App is configured. For localhost
 
 ## Deploy
 
-Anywhere Node 20+ runs. No Docker required, no managed database to provision for content.
+Anywhere Node 20+ runs. No Docker required, no managed database to provision for content. Release disks are disposable: deploy pulls YAML from Git (and media from GCS when configured), so a wiped host can rehydrate without a content DB.
 
 **Beachhead one-click:** DigitalOcean Marketplace 1-Click (Packer image). Build a private snapshot first, then submit to Vendor Portal — [docs/caxton/README.md](docs/caxton/README.md), [packaging/digitalocean/README.md](packaging/digitalocean/README.md). Deploy link after publish: `https://marketplace.digitalocean.com/apps/caxton?action=deploy`.
 
@@ -278,6 +343,7 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | Install and configure every option | [INSTALL.md](INSTALL.md) |
 | Run several sites from one deployment | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
+| Survive a wiped disk / new VPS (optional open-work backup) | [docs/runbooks/survive-redeploys.md](docs/runbooks/survive-redeploys.md) |
 | One-click on DigitalOcean | [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
 | Cut a Marketplace engine release (`caxton-v*`) | [packaging/digitalocean/README.md](packaging/digitalocean/README.md#publishing-a-prebuilt-release) |
 | Move production to the Caxton CLI | [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md) |
@@ -288,6 +354,8 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | First-admin / connection tokens | [docs/local-connection-token.md](docs/local-connection-token.md) |
 | Build a new section component | [shared/component-registry/README.md](shared/component-registry/README.md) |
 | Connect an AI agent | [mcp-server/README.md](mcp-server/README.md) |
+| Understand Ideator / Writer / Reviewer | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
+| Skill packs and HTTP install | [docs/agent-skills.md](docs/agent-skills.md) |
 | Ask the swarm for reports | [docs/staff/asking-caxton-for-reports.md](docs/staff/asking-caxton-for-reports.md) |
 | Work on Caxton with a coding agent | [AGENTS.md](AGENTS.md) |
 
@@ -332,7 +400,7 @@ Have an idea? [Open a feature request](https://github.com/breatheco-de/website-v
 ## FAQ
 
 **Do I need a database?**
-No database server. Public content is YAML on disk; sessions and background jobs use embedded SQLite ([`server/db.ts`](server/db.ts)), created on first boot.
+No database server for content. Pages live in Git (YAML on disk at runtime); sessions and background jobs use embedded SQLite ([`server/db.ts`](server/db.ts)), created on first boot. Durability is Git (+ GCS for media) — not a managed content DB.
 
 **Do I need a second process?**
 For content edits to finish correctly (indexes, HTML, validation), yes — run `npm run sidequest` locally and a Sidequest unit in production. Saves still succeed if the worker is briefly down; work catches up when it runs.
