@@ -14,6 +14,7 @@ import { registerComponentTools } from "./tools/components.js";
 import { registerDesignTools } from "./tools/design.js";
 import { registerUserTools } from "./tools/user.js";
 import { registerExplainTools } from "./tools/explain.js";
+import { registerSetupTools } from "./tools/setup.js";
 import { registerProductTools } from "./tools/product.js";
 import { registerDatabaseTools } from "./tools/databases.js";
 import { registerRedirectTools } from "./tools/redirects.js";
@@ -417,6 +418,7 @@ async function createMcpServer(
     roleLabel: opts?.roleLabel,
   });
   registerExplainTools(mcp, mcpToken, grants);
+  registerSetupTools(mcp);
   registerProductTools(mcp, mcpToken, grants);
   registerVariableTools(mcp, mcpToken, grants);
   registerDatabaseTools(mcp, mcpToken);

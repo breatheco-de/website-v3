@@ -12,6 +12,7 @@ import {
   platformSitesYmlLocalFilename,
   platformSitesYmlReadKeys,
 } from "@shared/gcsKeys";
+import { getProjectRoot } from "@shared/paths";
 import { gcs } from "./gcs";
 import { resetSiteConfigs, SitesYmlRequiredError } from "./site-config";
 import { resetSiteContextMap } from "./site-manager";
@@ -22,8 +23,9 @@ const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const GCS_KEY = platformSitesYmlGcsKey();
 const SITES_YML_EXAMPLE = "sites.yml.example";
 
+/** Durable project root (`WEBLIFY_PROJECT_ROOT`), not package cwd — Marketplace keeps sites.yml at /opt/caxton. */
 export function getSitesYmlLocalPath(): string {
-  return path.join(process.cwd(), platformSitesYmlLocalFilename());
+  return path.join(getProjectRoot(), platformSitesYmlLocalFilename());
 }
 
 export function readSitesYmlLocal(): string | null {

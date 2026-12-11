@@ -5,6 +5,19 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-11"
+    summary: "WordPress-style site setup checklist (UI / CLI / MCP)"
+    agent_impact:
+      - "bootstrap_agent and get_current_user return setup { incomplete, missing[] }. If incomplete, ask the human for site name + host (localhost/IP OK); never invent a public domain."
+      - "Content mutates are blocked with action_required site_setup_incomplete until mandatory fields are done; call apply_site_setup after the human answers (admin still via UI if missing)."
+      - "apply_site_setup is allowed while incomplete; other YAML/content mutates are not."
+    tools_changed: true
+    paths:
+      - server/setup-status.ts
+      - mcp-server/tools/setup.ts
+      - mcp-server/lib/setup-gate.ts
+      - mcp-server/tools/explain.ts
+      - mcp-server/tools/user.ts
   - date: "2026-12-08"
     summary: "First article on shared template: article_layout_mode normal|split"
     agent_impact:

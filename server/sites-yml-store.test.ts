@@ -22,6 +22,7 @@ let tempDir: string;
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "sites-yml-store-test-"));
   process.chdir(tempDir);
+  process.env.WEBLIFY_PROJECT_ROOT = tempDir;
   resetPathCaches();
   resetSiteConfigs();
 });
@@ -29,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   process.chdir(ORIGINAL_CWD);
   process.env.NODE_ENV = ORIGINAL_NODE_ENV;
+  delete process.env.WEBLIFY_PROJECT_ROOT;
   resetPathCaches();
   resetSiteConfigs();
   vi.restoreAllMocks();

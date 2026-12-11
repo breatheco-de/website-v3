@@ -90,5 +90,17 @@ export async function ensureSitesYml(config: ResolvedConfig): Promise<SiteYmlEnt
     throw new Error(`sites.yml already exists at ${dest}`);
   }
   fs.writeFileSync(dest, sitesYmlForEntries(entries));
+  const { writeSetupAnswers } = await import("../../../server/setup-status.js");
+  const primary = entries[0];
+  if (primary) {
+    writeSetupAnswers(
+      {
+        hostKey: primary.domain,
+        hostConfirmed: true,
+        contentFolder: primary.contentFolder,
+      },
+      config.projectRoot,
+    );
+  }
   return entries;
 }

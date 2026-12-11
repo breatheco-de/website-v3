@@ -2,11 +2,29 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Request, Response } from "express";
 import { marketplaceSetupMiddleware, isMarketplaceInstall } from "./marketplace-setup";
 
-vi.mock("./bootstrap-seal", () => ({
-  isBootstrapOpen: vi.fn(() => true),
-}));
+vi.mock("./setup-status", async () => {
+  const actual = await vi.importActual<typeof import("./setup-status")>("./setup-status");
+  return {
+    ...actual,
+    isSetupIncomplete: vi.fn(() => true),
+    getSetupStatus: vi.fn(() => ({
+      incomplete: true,
+      missing: ["admin", "site_name", "host_key"],
+      bootstrapOpen: true,
+      bootstrapSealed: false,
+      hasAdmin: false,
+      siteName: null,
+      hostKey: null,
+      hostConfirmed: false,
+      contentFolder: "site_default",
+      suggestedHost: "1.2.3.4",
+      marketplace: true,
+      previewHomePath: "/en",
+    })),
+  };
+});
 
-import { isBootstrapOpen } from "./bootstrap-seal";
+import { isSetupIncomplete } from "./setup-status";
 
 function mockRes() {
   const res = {
@@ -32,7 +50,7 @@ describe("marketplace-setup", () => {
 
   beforeEach(() => {
     process.env.CAXTON_MARKETPLACE = "1";
-    vi.mocked(isBootstrapOpen).mockReturnValue(true);
+    vi.mocked(isSetupIncomplete).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -44,7 +62,7 @@ describe("marketplace-setup", () => {
     expect(isMarketplaceInstall()).toBe(true);
   });
 
-  it("serves setup HTML on / while bootstrap is open", () => {
+  it("serves setup HTML on / while setup is incomplete", () => {
     const req = {
       method: "GET",
       path: "/",
@@ -55,7 +73,8 @@ describe("marketplace-setup", () => {
     marketplaceSetupMiddleware(req, res, next);
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain("Become the first admin");
+    expect(res.body).toContain("Set up this Caxton");
+    expect(res.body).toContain("Preview empty home");
     expect(res.body).toContain("/en");
   });
 

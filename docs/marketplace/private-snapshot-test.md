@@ -6,19 +6,19 @@ Run this **before** submitting a snapshot to the DigitalOcean Vendor Portal. Ful
 
 - [ ] `./scripts/build-release-tarball.sh` from `packaging/digitalocean`
 - [ ] `packer init` + `packer build` with `DIGITALOCEAN_TOKEN` and `release_tarball`
-- [ ] Packer finishes with snapshot name logged; `img_check` has no FAIL items
+- [ ] Packer finishes with snapshot name logged; `img_check` has no FAIL items (droplet-agent purged in cleanup)
 
 ## Create Droplet from snapshot
 
 - [ ] Create Droplet from the new snapshot (prefer 2 GB RAM for manual test)
-- [ ] Wait for cloud-init (~1–2 minutes)
-- [ ] SSH MOTD / first-login tip mentions Caxton and first admin
+- [ ] Wait for cloud-init (~1–2 minutes) — first-boot writes secrets, provisional `sites.yml` (IP → `site_default`), empty scaffold
+- [ ] SSH MOTD / first-login tip mentions setup wizard, preview `/en`, optional DNS later
 
 ## Browser
 
-- [ ] `http://IP/` shows Marketplace setup page (Become the first admin)
-- [ ] `http://IP/en` shows starter landing (“Your site is live”)
-- [ ] Staff bubble → Become the first admin seals setup
+- [ ] `http://IP/` shows Marketplace setup wizard (first admin + site name; IP OK as host)
+- [ ] `http://IP/en` preview empty home (shared components only — not a branded starter)
+- [ ] Complete mandatory fields (UI, or CLI / MCP) → seals setup
 - [ ] After seal, `/` no longer shows the pending setup page
 - [ ] `/health` returns healthy JSON with a boot id
 
@@ -27,6 +27,7 @@ Run this **before** submitting a snapshot to the DigitalOcean Vendor Portal. Ful
 - [ ] `/opt/caxton/.env` was written on **this** Droplet (not copied from the image with real secrets)
 - [ ] Turnstile test keys present; documented that real keys are required for production leads
 - [ ] No GitHub token baked into the image
+- [ ] No `site_caxton-starter` customer content in the live tree
 
 ## Optional
 

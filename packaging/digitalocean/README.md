@@ -6,7 +6,7 @@ Private-first Packer image for Caxton. Prove with a snapshot Droplet before Vend
 
 - [Packer](https://developer.hashicorp.com/packer/install) 1.8.7+
 - DigitalOcean API token with write access (`DIGITALOCEAN_TOKEN`)
-- Enough DO quota for a temporary build Droplet (default `s-1vcpu-1gb`)
+- Enough DO quota for a temporary build Droplet (default `s-4vcpu-8gb` for Packer npm build)
 
 ## Build a private snapshot
 
@@ -21,16 +21,18 @@ packer build -var "release_tarball=$(pwd)/dist/caxton-release.tgz" marketplace-i
 
 Packer creates a Droplet, installs Caxton, runs DO `cleanup` + `img_check`, then snapshots and destroys the build Droplet.
 
+**Note:** The builder size (`s-4vcpu-8gb`, 160 GB disk) sets the snapshot’s **minimum disk**. Smoke/test Droplets must use a plan with ≥ that disk (e.g. `s-2vcpu-8gb-160gb-intel`). Prefer a prebuilt release tarball later if you need smaller customer min disks.
+
 ## Private test checklist (before Vendor Portal)
 
-1. In DigitalOcean → **Images → Snapshots**, create a Droplet from the new snapshot (1 GB+ RAM recommended for first boot build leftovers; 2 GB preferred in production).
-2. Wait ~1–2 minutes for cloud-init first-boot (secrets + `systemctl start caxton`).
-3. Open `http://DROPLET_IP/` — setup page (“Become the first admin”).
-4. Open `http://DROPLET_IP/en` — starter landing loads.
-5. Staff bubble → Become the first admin → seal succeeds; `/` then serves the normal site.
+1. In DigitalOcean → **Images → Snapshots**, create a Droplet from the new snapshot (2 GB preferred for production).
+2. Wait ~1–2 minutes for cloud-init first-boot (secrets + provisional `sites.yml` / empty `site_default` + `systemctl start caxton`).
+3. Open `http://DROPLET_IP/` — setup wizard (first admin + site name; IP OK as host).
+4. Open `http://DROPLET_IP/en` — empty home preview (no branded starter).
+5. Finish mandatory setup (UI / CLI / MCP) → seal; `/` then serves the normal site.
 6. `curl -fsS http://DROPLET_IP/health` returns OK / boot id.
 7. Optional: point a test domain, run `sudo /opt/caxton/marketplace/setup-domain.sh your.test`.
-8. Confirm **no secrets** were baked into the snapshot (`.env` is written on first boot only).
+8. Confirm **no secrets** were baked into the snapshot (`.env` is written on first boot only) and `img_check` had no droplet-agent FAIL.
 
 ## Marketplace submit
 
@@ -91,7 +93,7 @@ Packer image builds may still use `./scripts/build-release-tarball.sh` (source t
 |---|---|
 | Ubuntu 24.04, Node 24, nginx, ufw | `SITE_URL`, `SESSION_SECRET`, `MCP_SERVER_SECRET` |
 | Atomic Caxton under `/opt/caxton/releases/…` + `current` | Turnstile test keys (replace for real leads) |
-| Starter `sites.yml` + `site_caxton-starter` | Domain TLS via `setup-domain.sh` |
-| Bootstrap open (no seal) | First-admin seal in the staff UI |
+| No customer `sites.yml` / site content | Provisional IP → `site_default` empty scaffold |
+| Bootstrap open (no seal) | Mandatory: first admin + site name + host (IP OK); seal via UI/CLI/MCP |
 
 DigitalOcean does not support Caxton — see [docs/marketplace/getting-started.md](../../docs/marketplace/getting-started.md).

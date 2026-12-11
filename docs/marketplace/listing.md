@@ -8,13 +8,13 @@ Caxton is an agentic, Git-backed CMS you run on your own Droplet. Edit pages in 
 
 ## Description (long)
 
-Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing on the live page, and MCP agents that write through the same gates. This 1-Click Droplet installs a pinned Caxton engine with nginx, a tiny starter landing, and a first-admin wizard.
+Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing on the live page, and MCP agents that write through the same gates. This 1-Click Droplet installs a pinned Caxton engine with nginx and a WordPress-style setup wizard (first admin, site name, host — the Droplet IP is fine until DNS is ready).
 
 **After create**
 
-1. Open the Droplet IP in a browser.
-2. Become the first admin via the staff bubble.
-3. Edit the starter page at `/en`.
+1. Open the Droplet IP in a browser — finish setup on `/` (or via CLI / MCP).
+2. Optional: preview the empty home at `/en` before sealing.
+3. Edit pages once you are admin.
 4. Optionally attach a domain (`setup-domain.sh`) and connect GitHub for content sync.
 
 **Not included / non-effects**
@@ -48,5 +48,5 @@ Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing o
 
 ## Minimum Droplet
 
-- Build image on `s-1vcpu-1gb` so all plans stay available.
+- Packer build uses a larger temporary Droplet; customer minimum stays the usual Marketplace plan floor.
 - Recommend **2 GB RAM** for comfortable production use.

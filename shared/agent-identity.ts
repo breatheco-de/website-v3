@@ -173,6 +173,7 @@ export function formatAgentActorLine(by: string, actor?: AgentActorLike | null):
  */
 export const MCP_MUTATING_TOOLS = new Set<string>([
   "agent_session",
+  "apply_site_setup",
   "create_or_update_product",
   "get_or_refresh_seo_research",
   "update_fields",

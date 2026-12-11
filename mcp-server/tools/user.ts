@@ -4,6 +4,7 @@ import { getTokenUsername } from "../lib/oauth.js";
 import { checkCap } from "../lib/auth.js";
 import { allowedToolNames, type CatalogGrant } from "../lib/tool-catalog.js";
 import { buildConnectorTeachFields } from "../lib/role-connector-guide.js";
+import { setupStatusPayload } from "../lib/setup-gate.js";
 
 const MAIN_SERVER_PORT = process.env.PORT || "5000";
 const MCP_SERVER_SECRET = process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY || "";
@@ -86,6 +87,7 @@ export function registerUserTools(
           mcpToken,
           activeRoleId: opts?.activeRoleId ?? null,
         });
+        const setup = setupStatusPayload();
         const payload = {
           ...profile,
           // Session grants win when role-scoped (do not re-expand to all user roles).
@@ -98,6 +100,7 @@ export function registerUserTools(
           role_description: opts?.roleDescription ?? null,
           primary_blocker: teach.primary_blocker,
           production_unscoped: teach.production_unscoped,
+          setup,
           ...(teach.connector_guide ? { connector_guide: teach.connector_guide } : {}),
           ...(teach.mcp_write_guide ? { mcp_write_guide: teach.mcp_write_guide } : {}),
         };

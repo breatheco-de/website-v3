@@ -24,14 +24,16 @@ WEBLIFY_PROJECT_ROOT=/path/to/my-site npx caxton-cms
 
 See `.env.example` and [INSTALL.md](../INSTALL.md) (Caxton CLI / package paths). There is no `--path` flag.
 
-**Existing `site_*` without `sites.yml`:** Caxton detects content folders and asks which hostnames to register, then writes a minimal `sites.yml`. Non-interactive:
+**Existing `site_*` without `sites.yml`:** Caxton detects content folders and registers **localhost** by default (no public domain required). Rename later in Site Manager. Non-interactive:
 
 ```bash
-# one site_* folder
+# one site_* folder → localhost
 caxton-cms --yes
 # several — pick one for localhost
 caxton-cms --yes --slug my-site
 ```
+
+**Incomplete install checklist:** the same mandatory fields as Marketplace (first admin, site name, host) are shared across UI, CLI, and MCP. `caxton-cms` only prompts for what is still missing; `--yes` / name-host flags fill the rest. Never invent a public domain for local first run.
 
 **Quiet by default.** After start you get plain-English steps for the agent you chose. Full engine / Vite logs:
 
@@ -56,7 +58,7 @@ You pick an agent first; then Caxton prints **only** that agent’s instructions
 
 After the agent successfully connects (first MCP `initialize`), Caxton prints a tip to start chatting (e.g. “Help me configure my site”).
 
-**New install:** open the site Debug bubble and use **Become the first admin** (create / continue with existing / rotate). That seals setup; the connection token is shown once for optional MCP.
+**New install:** finish mandatory setup (site name + localhost host + first admin) via Debug bubble, CLI prompts, or MCP `apply_site_setup`. Seal waits until the mandatory set is complete; the connection token is shown once for optional MCP.
 
 **Dev mint:** `npx caxton-cms token` (or `token --user <name>`; project folder; Caxton stopped). Refused in production only — sealed installs can still rotate the local token (does not reopen UI bootstrap). Same token unlocks staff sign-in and MCP for the local bootstrap user. See [docs/local-connection-token.md](../docs/local-connection-token.md).
 

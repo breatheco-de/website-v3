@@ -68,6 +68,8 @@ A gate is the server asking for a decision. Passing a `confirm_*` flag is you an
 
 Do not make up anything the site will publish or rely on: keyword volume/difficulty, rankings, prices, dates, product facts, testimonials, CRM tags, conversion events, image URLs. Use the MCP (catalogs in `explain_site`, `get_or_refresh_seo_research`, `list_media`, `get_product`, `list_variables`), a source the human gave you, or ask. No reliable source → leave it out and say so.
 
+**Incomplete Marketplace / local install:** if `bootstrap_agent` / `get_current_user` report setup `incomplete` with `missing[]`, ask the human. Keep `localhost` or the Droplet IP — never invent a public domain. Call `apply_site_setup`; content mutates stay blocked until mandatory fields are done.
+
 1. **Site facts** (prices, hire rates, ratings, phones, company facts): `list_variables` is the site's fact database. List before writing a number, paste its token (values differ by region), and when reviewing judge stats against it — the catalog wins; a stale fact is a `kind: "notes"` handoff, never a literal.
 
 ## 5. Talking to the human
