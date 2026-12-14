@@ -246,6 +246,41 @@ export function getInheritComponentsFrom(contentFolder: string): string | undefi
   return undefined;
 }
 
+/**
+ * Normalize a GitHub repo URL for equality comparison: drop a trailing `.git`
+ * and lowercase. Two URLs that point at the same repo normalize to the same
+ * string.
+ */
+export function normalizeRepoUrl(url: string | undefined | null): string {
+  return (url || "").replace(/\.git$/, "").toLowerCase();
+}
+
+/**
+ * The single content-root that owns the webhook for a given repo.
+ *
+ * Several sites can share one content repo (e.g. `site_4geeks-florida` and
+ * `site_business-4geeks` both use `website-content-folders`). A GitHub repo has
+ * at most one webhook at our delivery URL, so exactly one site must own and
+ * register it; the other sites reuse the owner's secret and never touch the
+ * hook. The owner is the first site, in `sites.yml` order, whose repo matches —
+ * deterministic and stable across processes, which is what lets inbound webhook
+ * verification resolve the same single secret on every delivery.
+ *
+ * Returns `undefined` when no configured site uses this repo.
+ */
+export function getWebhookOwnerContentRoot(
+  repoUrl: string | undefined | null,
+): string | undefined {
+  const target = normalizeRepoUrl(repoUrl);
+  if (!target) return undefined;
+  for (const config of getSiteConfigs()) {
+    if (normalizeRepoUrl(config.githubRepoUrl) === target) {
+      return config.contentFolder;
+    }
+  }
+  return undefined;
+}
+
 /** Load site configs from sites.yml; throws SitesYmlRequiredError when missing or invalid. */
 export function requireSiteConfigs(): SiteConfig[] {
   if (_cached) return _cached;

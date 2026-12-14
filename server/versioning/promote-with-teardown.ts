@@ -668,6 +668,8 @@ export async function promoteVariantWithOptionalTeardown(
       mode: "publish",
       intent: "publish",
       isDraftWrite: false,
+      // DB-backed overlays: hydrate source fields + this draft's field_overrides for the gate.
+      variant: templateMode ? undefined : variantSlug,
     });
     if (seoGate) {
       if (seoGate.code === "schema_org_page_url_mismatch") {

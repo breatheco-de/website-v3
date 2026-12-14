@@ -5,6 +5,15 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-14"
+    summary: "update_fields locale writes no longer false-fail as No operations applied"
+    agent_impact:
+      - "Locale-only update_fields (visibility, section/body copy, meta.*, seo.*) again report success after a successful write — a Nov 12 regression dropped the locale results.push and always returned fail No operations applied even when the API wrote."
+      - "Empty-route fail now includes code no_operations_applied with a short why (no locale/common/funnel/slug ops left after routing)."
+      - "Stress: skip (envelope / success accounting only; no new I/O)."
+    tools_changed: false
+    paths:
+      - mcp-server/tools/pages.ts
   - date: "2026-12-11"
     summary: "WordPress-style site setup checklist (UI / CLI / MCP)"
     agent_impact:

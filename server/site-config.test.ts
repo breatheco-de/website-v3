@@ -7,7 +7,9 @@ import {
   formatSitesYmlRequiredError,
   getDefaultContentFolder,
   getSiteConfigs,
+  getWebhookOwnerContentRoot,
   hasMultipleSites,
+  normalizeRepoUrl,
   resetSiteConfigs,
   SitesYmlRequiredError,
 } from "./site-config";
@@ -203,5 +205,70 @@ b.example.com:
     const msg = formatSitesYmlRequiredError("test reason");
     expect(msg).toContain("test reason");
     expect(msg).toContain("content_folder:");
+  });
+});
+
+describe("normalizeRepoUrl", () => {
+  it("strips a trailing .git and lowercases", () => {
+    expect(normalizeRepoUrl("https://github.com/Owner/Repo.git")).toBe(
+      "https://github.com/owner/repo",
+    );
+  });
+
+  it("treats null/undefined/empty as empty string", () => {
+    expect(normalizeRepoUrl(undefined)).toBe("");
+    expect(normalizeRepoUrl(null)).toBe("");
+    expect(normalizeRepoUrl("")).toBe("");
+  });
+});
+
+describe("getWebhookOwnerContentRoot", () => {
+  // Mirrors the production topology: 4geeks-com has its own repo; florida and
+  // business share one content repo (website-content-folders).
+  beforeEach(() => {
+    fs.writeFileSync(
+      path.join(tempDir, "sites.yml"),
+      `4geeks.com:
+  content_folder: site_4geeks-com
+  github_repo_url: https://github.com/breatheco-de/website-4geeks-com
+4geeksacademy.com:
+  content_folder: site_4geeks-florida
+  github_repo_url: https://github.com/breatheco-de/website-content-folders
+business.4geeks.com:
+  content_folder: site_business-4geeks
+  github_repo_url: https://github.com/breatheco-de/website-content-folders
+`,
+      "utf-8",
+    );
+    resetSiteConfigs();
+  });
+
+  it("returns the sole site for a repo used by one site", () => {
+    expect(
+      getWebhookOwnerContentRoot("https://github.com/breatheco-de/website-4geeks-com"),
+    ).toBe("site_4geeks-com");
+  });
+
+  it("returns the first site in sites.yml order for a shared repo", () => {
+    expect(
+      getWebhookOwnerContentRoot("https://github.com/breatheco-de/website-content-folders"),
+    ).toBe("site_4geeks-florida");
+  });
+
+  it("matches regardless of .git suffix or casing", () => {
+    expect(
+      getWebhookOwnerContentRoot("https://github.com/breatheco-de/Website-Content-Folders.git"),
+    ).toBe("site_4geeks-florida");
+  });
+
+  it("returns undefined for a repo no site uses", () => {
+    expect(
+      getWebhookOwnerContentRoot("https://github.com/breatheco-de/some-other-repo"),
+    ).toBeUndefined();
+  });
+
+  it("returns undefined for an empty repo url", () => {
+    expect(getWebhookOwnerContentRoot(undefined)).toBeUndefined();
+    expect(getWebhookOwnerContentRoot("")).toBeUndefined();
   });
 });

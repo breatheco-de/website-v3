@@ -4402,6 +4402,7 @@ export function registerPageTools(
         warnings.push(...factLiteralWarnings(apiResult.data.fact_literal_warnings));
         warnings.push(...internalLinkWarnings(apiResult.data.link_warnings));
         warnings.push(...formLocationMcpWarnings(apiResult.data.form_location_warnings));
+        results.push(`${localeEntries.length} field(s) → ${pathInfo.relativeHint}`);
         const touchedFormLocation = localeEntries.some(([p]) => /\.fields\.location(\.|$)/.test(p));
         if (touchedFormLocation && formLocationPageField) {
           warnings.push({
@@ -4527,7 +4528,11 @@ export function registerPageTools(
       }
 
       if (results.length === 0) {
-        return fail("No operations applied");
+        return fail(
+          "No operations applied: nothing was written (no locale, _common.yml, funnel, or slug-rename ops left after routing). " +
+            "Check field_path.",
+          { code: "no_operations_applied" },
+        );
       }
 
       const side_effects: McpSideEffect[] = [...(bindingPropagateSideEffects(boundUpdates) || [])];

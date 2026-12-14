@@ -1,4 +1,17 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const getContentTypeConfigMock = vi.fn((): Record<string, unknown> => ({
+  editor: {
+    title: { required: true },
+    description: { required: true },
+  },
+}));
+
+const entryItemLayerMock = vi.fn(() => null as null | {
+  fields: Record<string, unknown>;
+  singleEntry: Record<string, unknown>;
+  translationGroup: string;
+});
 
 vi.mock("./single-resolver", () => ({
   resolveSingleVars: (page: unknown) => page,
@@ -9,12 +22,7 @@ vi.mock("./build-single-entry", () => ({
 vi.mock("./content-types", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./content-types")>()),
   finalizeSingleEntryForTemplates: (x: unknown) => x,
-  getContentTypeConfig: () => ({
-    editor: {
-      title: { required: true },
-      description: { required: true },
-    },
-  }),
+  getContentTypeConfig: (...args: unknown[]) => getContentTypeConfigMock(...args),
   getFolder: () => "blog",
   resolveContentTypeUrl: (type: string, record: { slug?: string }) =>
     type === "landing" ? `/landing/${record.slug}` : null,
@@ -22,9 +30,11 @@ vi.mock("./content-types", async (importOriginal) => ({
 vi.mock("./draft-entry", () => ({
   isDraftEntry: () => false,
 }));
+const isSharedLayoutTypeMock = vi.fn(() => false);
+
 vi.mock("./shared-layout-entry", () => ({
   isEntryDetached: () => false,
-  isSharedLayoutType: () => false,
+  isSharedLayoutType: (...args: unknown[]) => isSharedLayoutTypeMock(...args),
 }));
 vi.mock("./database-single-loader", () => ({
   mergeSingleTemplate: () => null,
@@ -43,7 +53,11 @@ vi.mock("./content-index", () => ({
     getLocaleUrls: () => ({}),
     getRedirects: () => [],
     refreshCustomRedirects: () => [],
+    getDatabase: () => ({}),
   },
+}));
+vi.mock("./entry-layer", () => ({
+  entryItemLayer: (...args: unknown[]) => entryItemLayerMock(...args),
 }));
 vi.mock("./schema-org-requirements", () => ({
   formatSchemaOrgCompanionGateError: (opts: { sections: unknown }) => {
@@ -71,6 +85,20 @@ vi.mock("./schema-org-requirements", () => ({
 
 import { evaluateLiveEntrySeoAndRequiredFields } from "./live-entry-seo-gate";
 import { LIVE_REQUIRED_FIELDS_CODE } from "@shared/liveSeoGate";
+
+beforeEach(() => {
+  getContentTypeConfigMock.mockReset();
+  getContentTypeConfigMock.mockReturnValue({
+    editor: {
+      title: { required: true },
+      description: { required: true },
+    },
+  });
+  entryItemLayerMock.mockReset();
+  entryItemLayerMock.mockReturnValue(null);
+  isSharedLayoutTypeMock.mockReset();
+  isSharedLayoutTypeMock.mockReturnValue(false);
+});
 
 describe("evaluateLiveEntrySeoAndRequiredFields", () => {
   it("publish: returns missing_fields for both meta and editor.required gaps together", () => {
@@ -419,5 +447,98 @@ describe("evaluateLiveEntrySeoAndRequiredFields", () => {
     expect(failure?.missing_fields).toEqual(
       expect.arrayContaining(["meta.page_title", "meta.description"]),
     );
+  });
+
+  describe("database-backed empty draft overlay", () => {
+    it("publish passes when required fields live on the cached source item", () => {
+      isSharedLayoutTypeMock.mockReturnValue(true);
+      getContentTypeConfigMock.mockReturnValue({
+        database: { slug: "interactive-exercises" },
+        single_template: true,
+        editor: {
+          title: { required: true },
+          description: { required: true },
+          bc_slug: { required: true },
+          learnpack_url: { required: true },
+          category: { required: true },
+        },
+      });
+      entryItemLayerMock.mockReturnValue({
+        fields: {
+          title: "HTML Exercises",
+          description: "Practice HTML tags with LearnPack.",
+          bc_slug: "html-exercises",
+          learnpack_url: "https://learnpack.example/html-exercises",
+          category: "html",
+        },
+        singleEntry: {
+          title: "HTML Exercises",
+          description: "Practice HTML tags with LearnPack.",
+          bc_slug: "html-exercises",
+          learnpack_url: "https://learnpack.example/html-exercises",
+          category: "html",
+        },
+        translationGroup: "html-exercises",
+      });
+
+      const failure = evaluateLiveEntrySeoAndRequiredFields({
+        contentType: "interactive-exercise",
+        slug: "html-exercises",
+        locale: "en",
+        // Promote of a first overlay draft: YAML is empty; source fields must not be copied in.
+        pageData: {
+          meta: {
+            page_title: "HTML Exercises | 4Geeks",
+            description: "Practice HTML tags with LearnPack.",
+          },
+        },
+        intent: "publish",
+        isDraftWrite: false,
+        variant: "draft",
+      });
+      expect(failure).toBeNull();
+      expect(entryItemLayerMock).toHaveBeenCalledWith(
+        expect.objectContaining({ contentRoot: expect.any(String) }),
+        "interactive-exercise",
+        "html-exercises",
+        "en",
+        undefined,
+        "draft",
+      );
+    });
+
+    it("publish still fails when the source item is missing required fields", () => {
+      isSharedLayoutTypeMock.mockReturnValue(true);
+      getContentTypeConfigMock.mockReturnValue({
+        database: { slug: "interactive-exercises" },
+        single_template: true,
+        editor: {
+          title: { required: true },
+          learnpack_url: { required: true },
+        },
+      });
+      entryItemLayerMock.mockReturnValue({
+        fields: { title: "HTML Exercises" },
+        singleEntry: { title: "HTML Exercises" },
+        translationGroup: "html-exercises",
+      });
+
+      const failure = evaluateLiveEntrySeoAndRequiredFields({
+        contentType: "interactive-exercise",
+        slug: "html-exercises",
+        locale: "en",
+        pageData: {
+          meta: {
+            page_title: "HTML Exercises | 4Geeks",
+            description: "Practice HTML tags with LearnPack.",
+          },
+        },
+        intent: "publish",
+        isDraftWrite: false,
+        variant: "draft",
+      });
+      expect(failure?.code).toBe(LIVE_REQUIRED_FIELDS_CODE);
+      expect(failure?.missing_fields).toEqual(expect.arrayContaining(["learnpack_url"]));
+    });
   });
 });

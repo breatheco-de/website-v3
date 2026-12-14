@@ -25,7 +25,8 @@ import {
 } from "../shared-layout-entry";
 import { countVariantFiles, hasAnyLiveLocale } from "../draft-entry";
 import { deleteContentEntry } from "../content-editor";
-import { getAllConfigs, getFolder } from "../content-types";
+import { getAllConfigs, getContentTypeConfig, getFolder } from "../content-types";
+import { findEntryPresence } from "../entry-layer";
 import { markFileAsModified } from "../sync-state";
 import { pruneVersioningAfterVariantRemove } from "../versioning/delete-variant.js";
 import { readVariantAllocation } from "../versioning/variant-traffic";
@@ -78,7 +79,11 @@ export type DraftWriteResult =
   | { ok: false; code?: string; error: string; details?: unknown };
 
 export type ProposalDraftStore = {
-  /** Entry folder has any file (live locale, `_common.yml` or a draft). */
+  /**
+   * Entry is addressable for drafts: folder has any YAML (live, `_common.yml`, or a
+   * draft), or a database-backed type has a cached row for this slug (overlay folder
+   * may not exist yet).
+   */
   entryExists(contentType: string, slug: string): boolean;
   exists(ref: ProposalDraftRef): boolean;
   /** The published locale file exists. */
@@ -265,12 +270,18 @@ export function draftStoreForSite(ctx: SiteContext): ProposalDraftStore {
     entryExists(contentType, slug) {
       if (isTemplateVersioningSlug(slug)) return true;
       const dir = entryDir(contentType, slug);
-      if (!fs.existsSync(dir)) return false;
-      try {
-        return fs.readdirSync(dir).some((f) => /\.ya?ml$/.test(f));
-      } catch {
-        return false;
+      if (fs.existsSync(dir)) {
+        try {
+          if (fs.readdirSync(dir).some((f) => /\.ya?ml$/.test(f))) return true;
+        } catch {
+          /* fall through */
+        }
       }
+      // DB pages are live from the cache; the first overlay draft may create the folder.
+      if (getContentTypeConfig(contentType, contentRoot)?.database?.slug) {
+        return findEntryPresence(ctx.contentIndex, contentType, slug) != null;
+      }
+      return false;
     },
 
     exists(ref) {
