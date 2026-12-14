@@ -1961,8 +1961,8 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
                 `[LeadForm] grant-free-plan failed ${grantRes.status}: ${errText.slice(0, 200)}`,
               );
             } else {
-              // Poll (~1s × 10) until ai-compilation from this plan is usable.
-              const maxAttempts = 10;
+              // Poll (~1s × 20) until ai-compilation from this plan is usable.
+              const maxAttempts = 20;
               const intervalMs = 1000;
               let ready = false;
               for (let attempt = 1; attempt <= maxAttempts; attempt++) {

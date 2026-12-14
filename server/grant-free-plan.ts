@@ -295,7 +295,7 @@ export async function waitForFreePlanReady(opts: {
   intervalMs?: number;
   deps?: GrantFreePlanDeps;
 }): Promise<PlanReadyResult & { attempts: number }> {
-  const maxAttempts = opts.maxAttempts ?? 10;
+  const maxAttempts = opts.maxAttempts ?? 20;
   const intervalMs = opts.intervalMs ?? 1000;
   let last: PlanReadyResult = {
     ready: false,
