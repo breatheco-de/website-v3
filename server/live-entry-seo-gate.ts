@@ -36,6 +36,7 @@ import { getDefaultContentRoot } from "./site-config";
 import path from "path";
 import fs from "fs";
 import { contentIndex } from "./content-index";
+import { entryItemLayer } from "./entry-layer";
 import { formatSchemaOrgCompanionGateError } from "./schema-org-requirements";
 import {
   SCHEMA_ORG_PAGE_URL_MISMATCH_CODE,
@@ -66,6 +67,11 @@ export type LiveSeoGateOptions = {
    * If omitted, uses isDraftEntry() when no live locales exist.
    */
   isDraftWrite?: boolean;
+  /**
+   * Draft/variant slug when promoting a DB-backed overlay. Lets the gate apply that
+   * variant's `field_overrides` on top of the cached source item (same as delivery).
+   */
+  variant?: string;
 };
 
 export type LiveSeoGateFailure = {
@@ -144,6 +150,33 @@ export function evaluateLiveEntrySeoAndRequiredFields(
     }
   }
 
+  // DB-backed pages (exercises, workshops, …): required fields and {{ entry.* }} meta live on
+  // the cached source item, not on an empty draft overlay. Hydrate like delivery — do not
+  // require those values to be copied into the YAML (that would freeze overrides).
+  let dbSingleEntry: Record<string, unknown> | undefined;
+  if (config?.database?.slug) {
+    try {
+      const root = contentRoot ?? getDefaultContentRoot();
+      const layer = entryItemLayer(
+        {
+          contentRoot: root,
+          getDatabase: () => contentIndex.getDatabase(),
+        },
+        contentType,
+        slug,
+        locale,
+        undefined,
+        opts.variant,
+      );
+      if (layer) {
+        pageForResolve = deepMerge(pageForResolve, layer.fields) as Record<string, unknown>;
+        dbSingleEntry = layer.singleEntry;
+      }
+    } catch {
+      /* missing cache / harness without DB — gate falls through on pageData alone */
+    }
+  }
+
   // Site globals in meta (e.g. hiring rate) must resolve before the leftover-{{ }} gate.
   const {
     singleEntry,
@@ -155,6 +188,7 @@ export function evaluateLiveEntrySeoAndRequiredFields(
     locale,
     pageData: pageForResolve,
     contentRoot,
+    ...(dbSingleEntry ? { singleEntry: dbSingleEntry } : {}),
   });
 
   let conversionNames: string[] = [];
