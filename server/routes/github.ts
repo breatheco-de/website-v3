@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { getSiteContextMap, getDefaultSite } from "../site-manager";
+import { normalizeRepoUrl, getWebhookOwnerContentRoot } from "../site-config";
 import { storage } from "../storage";
 import { geoGet, geoSet } from "../geo-cache";
 import { getQueueStats, enqueueOptimization, getPendingOptimizations, getFailedEntries, retryFailedImages, resetOptimizeSession, getOptimizeSession, enqueueExternalImage } from "../image-registry";
@@ -248,10 +249,6 @@ type WebhookDeliveryMeta = {
 };
 
 const PATHS_SAMPLE_LIMIT = 5;
-
-function normalizeRepoUrl(url: string | undefined | null): string {
-  return (url || "").replace(/\.git$/, "").toLowerCase();
-}
 
 function extractIncomingRepoUrl(body: unknown): string {
   const b = body as { repository?: { html_url?: string; clone_url?: string } } | null;
@@ -655,18 +652,16 @@ export function registerGithubRoutes(app: Express): void {
         ? rawBody.toString("utf-8")
         : JSON.stringify(req.body);
 
-      // Resolve the correct per-site webhook secret by matching the push repo URL
-      // against registered site configs.  Falls back to the default (no contentRoot)
-      // state for single-site deployments.
+      // One secret per repo: a repo has a single webhook owned by a single site
+      // (getWebhookOwnerContentRoot). Resolve that owner from the push repo URL
+      // and read its stored secret — a single, honest lookup, not a guess across
+      // every sharing site's secret. Falls back to the default (no contentRoot)
+      // state for single-site deployments and unknown repos.
       let webhookInfo = (() => {
-        if (incomingRepo) {
-          for (const ctx of Array.from(getSiteContextMap().values())) {
-            const siteRepo = normalizeRepoUrl(ctx.config.githubRepoUrl);
-            if (siteRepo && siteRepo === incomingRepo) {
-              const perSiteInfo = getWebhookInfo(ctx.contentRootName);
-              if (perSiteInfo) return perSiteInfo;
-            }
-          }
+        const owner = getWebhookOwnerContentRoot(incomingRepo);
+        if (owner) {
+          const ownerInfo = getWebhookInfo(owner);
+          if (ownerInfo) return ownerInfo;
         }
         return getWebhookInfo();
       })();

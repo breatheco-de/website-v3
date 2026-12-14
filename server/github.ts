@@ -30,7 +30,7 @@ import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { child } from "./logger";
 import type { ContentIndex } from "./content-index";
 import { isSharedTemplateBasename } from "./shared-layout-paths";
-import { getDefaultContentFolder, getDefaultContentRoot } from "./site-config";
+import { getDefaultContentFolder, getDefaultContentRoot, getWebhookOwnerContentRoot } from "./site-config";
 import {
   contentFolderFromRegistryPath,
   isComponentRegistryContentPath,
@@ -1897,6 +1897,21 @@ export async function ensureWebhook(opts?: { repoUrl?: string; contentRoot?: str
 
   const webhookUrl = `${baseUrl!}/api/github/webhook`;
 
+  // One secret per repo: when several sites share a content repo, only the
+  // owning site (first in sites.yml order) registers and updates the hook. The
+  // siblings no-op here and reuse the owner's secret at verification time, so
+  // they stop overwriting each other's secret — and GitHub's live hook — on
+  // every startup. opts.contentRoot is always set in multi-site setups; when it
+  // is absent (single-site / default) there is nothing to share, so we proceed.
+  const ownerContentRoot = getWebhookOwnerContentRoot(opts?.repoUrl);
+  if (opts?.contentRoot && ownerContentRoot && ownerContentRoot !== opts.contentRoot) {
+    logSync(
+      'WEBHOOK',
+      `Webhook for this repo is owned by ${ownerContentRoot}; ${opts.contentRoot} reuses its secret (skipping registration).`,
+    );
+    return;
+  }
+
   try {
     const { getWebhookInfo, setWebhookInfo, clearWebhookInfo } = await import("./sync-state");
     const cr = opts?.contentRoot;
@@ -2150,6 +2165,20 @@ export async function forceResetWebhook(opts?: {
     const { logSync } = await import("./sync-log");
     const { clearWebhookInfo, getWebhookInfo } = await import("./sync-state");
 
+    // One secret per repo: the hook is owned by a single content-root. Re-register
+    // under the owner no matter which site triggered the reset, so the fresh
+    // secret lands where verification reads it. Drop any stale secret left in the
+    // caller's own (non-owner) state so no zombie secret survives the reset.
+    const ownerContentRoot = getWebhookOwnerContentRoot(opts?.repoUrl);
+    const effectiveContentRoot = ownerContentRoot ?? opts?.contentRoot;
+    if (ownerContentRoot && opts?.contentRoot && ownerContentRoot !== opts.contentRoot) {
+      clearWebhookInfo(opts.contentRoot);
+      logSync(
+        "WEBHOOK",
+        `Force reset: repo is owned by ${ownerContentRoot}; re-registering there (cleared stale secret on ${opts.contentRoot}).`,
+      );
+    }
+
     const deletedIds: number[] = [];
     try {
       const response = await fetch(
@@ -2190,10 +2219,10 @@ export async function forceResetWebhook(opts?: {
       return { success: false, message: `Failed to delete existing webhooks: ${msg}`, deletedIds };
     }
 
-    clearWebhookInfo(opts?.contentRoot);
-    await ensureWebhook({ repoUrl: opts?.repoUrl, contentRoot: opts?.contentRoot });
+    clearWebhookInfo(effectiveContentRoot);
+    await ensureWebhook({ repoUrl: opts?.repoUrl, contentRoot: effectiveContentRoot });
 
-    const info = getWebhookInfo(opts?.contentRoot);
+    const info = getWebhookInfo(effectiveContentRoot);
     if (!info) {
       return {
         success: false,
