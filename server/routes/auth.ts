@@ -215,7 +215,7 @@ import { child } from "../logger";
 import { getAuthSettings, isSignupConfigured } from "../settings";
 import { getDefaultContentRoot } from "../site-config";
 import { api } from "../rate-limit/api";
-import { grantFreePlanViaBag } from "../grant-free-plan";
+import { checkFreePlanReady, grantFreePlanViaBag } from "../grant-free-plan";
 const log = child({ module: "routes/auth" });
 
 function getAuthContentRoot(res: Response): string {
@@ -908,6 +908,52 @@ export function registerAuthRoutes(app: Express): void {
     } catch (error) {
       log.error({ err: error }, "Grant free plan error:");
       res.status(502).json({ error: "Failed to grant free plan" });
+    }
+  });
+
+  // Poll helper: free-plan subscription visible after grant (consumables follow the sub).
+  api.get(app, "/api/auth/plan-ready", { rate: "auth" }, async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      const token = authHeader.replace(/^(Token|Bearer)\s+/i, "").trim();
+      if (!token) {
+        res.status(401).json({ error: "Authorization required" });
+        return;
+      }
+
+      const planSlug =
+        typeof req.query.plan === "string" ? req.query.plan.trim() : "";
+      if (!planSlug) {
+        res.status(400).json({ error: "plan query param is required" });
+        return;
+      }
+
+      const auth = getAuthSettings(getAuthContentRoot(res));
+      const host = (auth.host || process.env.VITE_BREATHECODE_HOST || BREATHECODE_HOST || "").replace(
+        /\/$/,
+        "",
+      );
+      if (!host || !/^https?:\/\//i.test(host)) {
+        res.status(500).json({
+          error: "Auth host is not configured. Set auth.host in settings or VITE_BREATHECODE_HOST.",
+        });
+        return;
+      }
+
+      const sessionLocale = req.get("x-session-locale")?.trim();
+      const acceptLanguage =
+        sessionLocale === "en" || sessionLocale === "es" ? sessionLocale : "en";
+
+      const ready = await checkFreePlanReady({
+        host,
+        token,
+        planSlug,
+        acceptLanguage,
+      });
+      res.json({ success: true, ...ready, plan: planSlug });
+    } catch (error) {
+      log.error({ err: error }, "Plan ready check error:");
+      res.status(502).json({ error: "Failed to check plan readiness" });
     }
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   ALREADY_SUBSCRIBED_SLUGS,
+  checkFreePlanReady,
   grantFreePlanViaBag,
   isFreeEligiblePlan,
 } from "./grant-free-plan";
@@ -156,5 +157,47 @@ describe("grantFreePlanViaBag", () => {
       planSlug,
     });
     expect(result).toEqual({ ok: false, error: "Token is required", status: 401 });
+  });
+});
+
+describe("checkFreePlanReady", () => {
+  const host = "https://bc.example.com";
+  const token = "tok_abc";
+  const planSlug = "4geeks-basic-subscription";
+
+  it("is ready when subscription includes the plan", async () => {
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          subscriptions: [{ status: "ACTIVE", plans: [{ slug: planSlug }] }],
+          plan_financings: [],
+        }),
+    })) as unknown as typeof fetch;
+
+    const result = await checkFreePlanReady({
+      host,
+      token,
+      planSlug,
+      deps: { fetchFn },
+    });
+    expect(result).toEqual({ ready: true, has_plan: true });
+  });
+
+  it("is not ready when the plan is missing from subscriptions", async () => {
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ subscriptions: [], plan_financings: [] }),
+    })) as unknown as typeof fetch;
+
+    const result = await checkFreePlanReady({
+      host,
+      token,
+      planSlug,
+      deps: { fetchFn },
+    });
+    expect(result).toEqual({ ready: false, has_plan: false });
   });
 });

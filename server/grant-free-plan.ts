@@ -172,3 +172,82 @@ export async function grantFreePlanViaBag(opts: {
 
   return { ok: true, invoice: payJson };
 }
+
+const INACTIVE_SUB_STATUSES = new Set([
+  "CANCELLED",
+  "DEPRECATED",
+  "EXPIRED",
+  "ERROR",
+]);
+
+export type PlanReadyResult = {
+  ready: boolean;
+  has_plan: boolean;
+};
+
+function subscriptionHasPlan(json: unknown, planSlug: string): boolean {
+  if (!json || typeof json !== "object") return false;
+  const subs = (json as { subscriptions?: unknown }).subscriptions;
+  if (!Array.isArray(subs)) return false;
+  for (const sub of subs) {
+    if (!sub || typeof sub !== "object") continue;
+    const status = String((sub as { status?: unknown }).status ?? "").toUpperCase();
+    if (status && INACTIVE_SUB_STATUSES.has(status)) continue;
+    const plans = (sub as { plans?: unknown }).plans;
+    if (!Array.isArray(plans)) continue;
+    for (const p of plans) {
+      if (!p || typeof p !== "object") continue;
+      const slug = (p as { slug?: unknown }).slug;
+      if (typeof slug === "string" && slug === planSlug) return true;
+    }
+  }
+  return false;
+}
+
+/** One-shot readiness: valid subscription that includes the free plan (consumables come after). */
+export async function checkFreePlanReady(opts: {
+  host: string;
+  token: string;
+  planSlug: string;
+  acceptLanguage?: string;
+  deps?: GrantFreePlanDeps;
+}): Promise<PlanReadyResult> {
+  const fetchFn = opts.deps?.fetchFn ?? fetch;
+  const base = paymentsBase(opts.host);
+  const planSlug = opts.planSlug.trim();
+  const headers: Record<string, string> = {
+    Authorization: `Token ${opts.token}`,
+    Accept: "application/json",
+  };
+  if (opts.acceptLanguage) headers["Accept-Language"] = opts.acceptLanguage;
+
+  const subRes = await fetchFn(`${base}/me/subscription?only_valid=true`, {
+    method: "GET",
+    headers,
+  });
+  const subJson = subRes.ok ? await readJson(subRes) : null;
+  const has_plan = planSlug ? subscriptionHasPlan(subJson, planSlug) : false;
+  return { ready: has_plan, has_plan };
+}
+
+export async function waitForFreePlanReady(opts: {
+  host: string;
+  token: string;
+  planSlug: string;
+  acceptLanguage?: string;
+  maxAttempts?: number;
+  intervalMs?: number;
+  deps?: GrantFreePlanDeps;
+}): Promise<PlanReadyResult & { attempts: number }> {
+  const maxAttempts = opts.maxAttempts ?? 10;
+  const intervalMs = opts.intervalMs ?? 2000;
+  let last: PlanReadyResult = { ready: false, has_plan: false };
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    last = await checkFreePlanReady(opts);
+    if (last.ready) return { ...last, attempts: attempt };
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+  }
+  return { ...last, attempts: maxAttempts };
+}

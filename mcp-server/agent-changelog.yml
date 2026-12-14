@@ -6,6 +6,18 @@ window_days: 6
 
 entries:
   - date: "2026-12-14"
+    summary: "LeadForm grant_free_plan polls plan-ready (subscription only) before redirect"
+    agent_impact:
+      - "After a successful grant-free-plan, LeadForm polls GET /api/auth/plan-ready (~2s × 10) while the submit button stays loading; timeout still redirects (soft)."
+      - "plan-ready is true when me/subscription?only_valid=true includes the free plan slug (no consumable check — those follow the sub)."
+      - "Stress: skip (mutate auth path; harness is read-only)."
+    tools_changed: false
+    paths:
+      - mcp-server/explain/lead-forms.md
+      - server/grant-free-plan.ts
+      - server/routes/auth.ts
+      - client/src/components/lead_form/variants/LeadFormDefault.tsx
+  - date: "2026-12-14"
     summary: "LeadForm grant_free_plan — post-auth free bag checkout (checking → pay)"
     agent_impact:
       - "Form flag grant_free_plan: true (opt-in) calls POST /api/auth/grant-free-plan after signup or existing consumer token; needs hidden fields.plan free slug. Soft-fails; CRM webhook unchanged."
