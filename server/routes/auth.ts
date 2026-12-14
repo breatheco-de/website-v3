@@ -911,7 +911,7 @@ export function registerAuthRoutes(app: Express): void {
     }
   });
 
-  // Poll helper: free-plan subscription visible after grant (consumables follow the sub).
+  // Poll helper: free-plan sub + ai-compilation consumable item from that plan.
   api.get(app, "/api/auth/plan-ready", { rate: "auth" }, async (req, res) => {
     try {
       const authHeader = req.headers.authorization || "";
@@ -927,6 +927,10 @@ export function registerAuthRoutes(app: Express): void {
         res.status(400).json({ error: "plan query param is required" });
         return;
       }
+      const serviceSlug =
+        typeof req.query.service === "string" && req.query.service.trim()
+          ? req.query.service.trim()
+          : "ai-compilation";
 
       const auth = getAuthSettings(getAuthContentRoot(res));
       const host = (auth.host || process.env.VITE_BREATHECODE_HOST || BREATHECODE_HOST || "").replace(
@@ -948,6 +952,7 @@ export function registerAuthRoutes(app: Express): void {
         host,
         token,
         planSlug,
+        serviceSlug,
         acceptLanguage,
       });
       res.json({ success: true, ...ready, plan: planSlug });

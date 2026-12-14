@@ -227,24 +227,41 @@ function getContentRoot(res: Response): string {
 
 export function registerFormsRoutes(app: Express): void {
   logSourceNameCollisions(getDefaultContentRoot(), databaseManager);
+  const turnstileForceSkip = () => {
+    const raw = (process.env.FORCE_SKIP_TURNSTILE || "").trim().toLowerCase();
+    return raw === "1" || raw === "true" || raw === "yes";
+  };
+
   app.get("/api/turnstile/status", (_req, res) => {
+    if (turnstileForceSkip()) {
+      res.json({ configured: true, skip: true });
+      return;
+    }
     const siteKey = process.env.TURNSTILE_SITE_KEY;
     const secretKey = process.env.TURNSTILE_SECRET_KEY;
     const configured = Boolean(siteKey && siteKey.length > 0 && secretKey && secretKey.length > 0);
-    res.json({ configured });
+    res.json({ configured, skip: false });
   });
 
   app.get("/api/turnstile/site-key", (_req, res) => {
+    if (turnstileForceSkip()) {
+      res.json({ siteKey: "", skip: true });
+      return;
+    }
     const siteKey = process.env.TURNSTILE_SITE_KEY;
     if (!siteKey) {
       res.status(500).json({ error: "Turnstile site key not configured" });
       return;
     }
-    res.json({ siteKey });
+    res.json({ siteKey, skip: false });
   });
 
   app.post("/api/turnstile/verify", async (req, res) => {
     try {
+      if (turnstileForceSkip()) {
+        res.json({ success: true, skip: true });
+        return;
+      }
       const { token } = req.body;
       const secretKey = process.env.TURNSTILE_SECRET_KEY;
 

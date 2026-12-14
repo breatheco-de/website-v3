@@ -165,16 +165,44 @@ describe("checkFreePlanReady", () => {
   const token = "tok_abc";
   const planSlug = "4geeks-basic-subscription";
 
-  it("is ready when subscription includes the plan", async () => {
-    const fetchFn = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      text: async () =>
-        JSON.stringify({
-          subscriptions: [{ status: "ACTIVE", plans: [{ slug: planSlug }] }],
-          plan_financings: [],
-        }),
-    })) as unknown as typeof fetch;
+  it("is ready when ai-compilation item is tied to the plan subscription", async () => {
+    const fetchFn = vi.fn(async (url: string) => {
+      if (String(url).includes("/me/subscription")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              subscriptions: [{ id: 42, status: "ACTIVE", plans: [{ slug: planSlug }] }],
+              plan_financings: [],
+            }),
+        } as Response;
+      }
+      expect(String(url)).toContain("service_slug=ai-compilation");
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            voids: [
+              {
+                slug: "ai-compilation",
+                balance: { unit: -1 },
+                id: 1,
+                items: [
+                  {
+                    id: 9,
+                    how_many: -1,
+                    subscription: 42,
+                    plan_financing: null,
+                    standalone_invoice: null,
+                  },
+                ],
+              },
+            ],
+          }),
+      } as Response;
+    });
 
     const result = await checkFreePlanReady({
       host,
@@ -182,15 +210,51 @@ describe("checkFreePlanReady", () => {
       planSlug,
       deps: { fetchFn },
     });
-    expect(result).toEqual({ ready: true, has_plan: true });
+    expect(result).toEqual({
+      ready: true,
+      has_plan: true,
+      has_service: true,
+      service: "ai-compilation",
+    });
   });
 
-  it("is not ready when the plan is missing from subscriptions", async () => {
-    const fetchFn = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      text: async () => JSON.stringify({ subscriptions: [], plan_financings: [] }),
-    })) as unknown as typeof fetch;
+  it("is not ready when consumable belongs to another subscription", async () => {
+    const fetchFn = vi.fn(async (url: string) => {
+      if (String(url).includes("/me/subscription")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              subscriptions: [{ id: 42, status: "ACTIVE", plans: [{ slug: planSlug }] }],
+              plan_financings: [],
+            }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            voids: [
+              {
+                slug: "ai-compilation",
+                balance: { unit: 5 },
+                id: 1,
+                items: [
+                  {
+                    id: 9,
+                    how_many: 5,
+                    subscription: 99,
+                    plan_financing: null,
+                    standalone_invoice: null,
+                  },
+                ],
+              },
+            ],
+          }),
+      } as Response;
+    });
 
     const result = await checkFreePlanReady({
       host,
@@ -198,6 +262,11 @@ describe("checkFreePlanReady", () => {
       planSlug,
       deps: { fetchFn },
     });
-    expect(result).toEqual({ ready: false, has_plan: false });
+    expect(result).toEqual({
+      ready: false,
+      has_plan: true,
+      has_service: false,
+      service: "ai-compilation",
+    });
   });
 });

@@ -183,65 +183,126 @@ const INACTIVE_SUB_STATUSES = new Set([
 export type PlanReadyResult = {
   ready: boolean;
   has_plan: boolean;
+  has_service: boolean;
+  service: string;
 };
 
-function subscriptionHasPlan(json: unknown, planSlug: string): boolean {
+function planAccessIds(
+  json: unknown,
+  planSlug: string,
+): { has_plan: boolean; subscriptionIds: Set<number>; financingIds: Set<number> } {
+  const subscriptionIds = new Set<number>();
+  const financingIds = new Set<number>();
+  if (!json || typeof json !== "object" || !planSlug) {
+    return { has_plan: false, subscriptionIds, financingIds };
+  }
+
+  const collect = (rows: unknown, into: Set<number>) => {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const status = String((row as { status?: unknown }).status ?? "").toUpperCase();
+      if (status && INACTIVE_SUB_STATUSES.has(status)) continue;
+      const plans = (row as { plans?: unknown }).plans;
+      if (!Array.isArray(plans)) continue;
+      const matches = plans.some(
+        (p) => p && typeof p === "object" && (p as { slug?: unknown }).slug === planSlug,
+      );
+      if (!matches) continue;
+      const id = (row as { id?: unknown }).id;
+      if (typeof id === "number") into.add(id);
+    }
+  };
+
+  collect((json as { subscriptions?: unknown }).subscriptions, subscriptionIds);
+  collect((json as { plan_financings?: unknown }).plan_financings, financingIds);
+  return {
+    has_plan: subscriptionIds.size > 0 || financingIds.size > 0,
+    subscriptionIds,
+    financingIds,
+  };
+}
+
+/** True when ai-compilation (etc.) has a usable item tied to the free plan's sub/financing. */
+function consumableFromPlan(
+  json: unknown,
+  serviceSlug: string,
+  subscriptionIds: Set<number>,
+  financingIds: Set<number>,
+): boolean {
   if (!json || typeof json !== "object") return false;
-  const subs = (json as { subscriptions?: unknown }).subscriptions;
-  if (!Array.isArray(subs)) return false;
-  for (const sub of subs) {
-    if (!sub || typeof sub !== "object") continue;
-    const status = String((sub as { status?: unknown }).status ?? "").toUpperCase();
-    if (status && INACTIVE_SUB_STATUSES.has(status)) continue;
-    const plans = (sub as { plans?: unknown }).plans;
-    if (!Array.isArray(plans)) continue;
-    for (const p of plans) {
-      if (!p || typeof p !== "object") continue;
-      const slug = (p as { slug?: unknown }).slug;
-      if (typeof slug === "string" && slug === planSlug) return true;
+  const voids = (json as { voids?: unknown }).voids;
+  if (!Array.isArray(voids)) return false;
+  for (const v of voids) {
+    if (!v || typeof v !== "object") continue;
+    if ((v as { slug?: unknown }).slug !== serviceSlug) continue;
+    const items = (v as { items?: unknown }).items;
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const howMany = (item as { how_many?: unknown }).how_many;
+      if (typeof howMany !== "number" || (howMany <= 0 && howMany !== -1)) continue;
+      const subId = (item as { subscription?: unknown }).subscription;
+      if (typeof subId === "number" && subscriptionIds.has(subId)) return true;
+      const finId = (item as { plan_financing?: unknown }).plan_financing;
+      if (typeof finId === "number" && financingIds.has(finId)) return true;
     }
   }
   return false;
 }
 
-/** One-shot readiness: valid subscription that includes the free plan (consumables come after). */
+/** Ready when the free plan is live and grants a usable ai-compilation consumable. */
 export async function checkFreePlanReady(opts: {
   host: string;
   token: string;
   planSlug: string;
+  serviceSlug?: string;
   acceptLanguage?: string;
   deps?: GrantFreePlanDeps;
 }): Promise<PlanReadyResult> {
   const fetchFn = opts.deps?.fetchFn ?? fetch;
   const base = paymentsBase(opts.host);
   const planSlug = opts.planSlug.trim();
+  const serviceSlug = (opts.serviceSlug || "ai-compilation").trim() || "ai-compilation";
   const headers: Record<string, string> = {
     Authorization: `Token ${opts.token}`,
     Accept: "application/json",
   };
   if (opts.acceptLanguage) headers["Accept-Language"] = opts.acceptLanguage;
 
-  const subRes = await fetchFn(`${base}/me/subscription?only_valid=true`, {
-    method: "GET",
-    headers,
-  });
+  const [subRes, consRes] = await Promise.all([
+    fetchFn(`${base}/me/subscription?only_valid=true`, { method: "GET", headers }),
+    fetchFn(
+      `${base}/me/service/consumable?service_slug=${encodeURIComponent(serviceSlug)}`,
+      { method: "GET", headers },
+    ),
+  ]);
+
   const subJson = subRes.ok ? await readJson(subRes) : null;
-  const has_plan = planSlug ? subscriptionHasPlan(subJson, planSlug) : false;
-  return { ready: has_plan, has_plan };
+  const consJson = consRes.ok ? await readJson(consRes) : null;
+  const { has_plan, subscriptionIds, financingIds } = planAccessIds(subJson, planSlug);
+  const has_service = consumableFromPlan(consJson, serviceSlug, subscriptionIds, financingIds);
+  return { ready: has_plan && has_service, has_plan, has_service, service: serviceSlug };
 }
 
 export async function waitForFreePlanReady(opts: {
   host: string;
   token: string;
   planSlug: string;
+  serviceSlug?: string;
   acceptLanguage?: string;
   maxAttempts?: number;
   intervalMs?: number;
   deps?: GrantFreePlanDeps;
 }): Promise<PlanReadyResult & { attempts: number }> {
   const maxAttempts = opts.maxAttempts ?? 10;
-  const intervalMs = opts.intervalMs ?? 2000;
-  let last: PlanReadyResult = { ready: false, has_plan: false };
+  const intervalMs = opts.intervalMs ?? 1000;
+  let last: PlanReadyResult = {
+    ready: false,
+    has_plan: false,
+    has_service: false,
+    service: (opts.serviceSlug || "ai-compilation").trim() || "ai-compilation",
+  };
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     last = await checkFreePlanReady(opts);
     if (last.ready) return { ...last, attempts: attempt };

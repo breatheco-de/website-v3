@@ -875,16 +875,25 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
 
   const turnstileEnabled = data.turnstile?.enabled ?? true;
 
-  const { data: turnstileSiteKey, isLoading: turnstileSiteKeyLoading } = useQuery<{ siteKey: string }>({
+  const { data: turnstileSiteKey, isLoading: turnstileSiteKeyLoading } = useQuery<{
+    siteKey: string;
+    skip?: boolean;
+  }>({
     queryKey: ["/api/turnstile/site-key"],
     enabled: turnstileEnabled,
   });
+  // Local FORCE_SKIP_TURNSTILE=1 → server returns skip:true (no widget, no verify).
+  const turnstileSkipped = turnstileSiteKey?.skip === true;
   // Captcha only gates submit when a site key is actually available; otherwise
   // we'd open a modal that never renders and the form would appear stuck.
-  const turnstileReady = turnstileEnabled && !!turnstileSiteKey?.siteKey;
+  const turnstileReady =
+    turnstileEnabled && !turnstileSkipped && !!turnstileSiteKey?.siteKey;
   // Enabled in YAML but no site key configured (keys missing / endpoint erroring).
   const turnstileMisconfigured =
-    turnstileEnabled && !turnstileSiteKeyLoading && !turnstileSiteKey?.siteKey;
+    turnstileEnabled &&
+    !turnstileSkipped &&
+    !turnstileSiteKeyLoading &&
+    !turnstileSiteKey?.siteKey;
 
   // Public, non-secret defaults for every conversion event. The full /api/settings/tracking
   // is admin-only (metrics_view) and is intentionally NOT used here, so anonymous visitors,
@@ -1952,23 +1961,25 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
                 `[LeadForm] grant-free-plan failed ${grantRes.status}: ${errText.slice(0, 200)}`,
               );
             } else {
-              // Poll like the app (~2s × 10) while submit button stays loading.
+              // Poll (~1s × 10) until ai-compilation from this plan is usable.
               const maxAttempts = 10;
-              const intervalMs = 2000;
+              const intervalMs = 1000;
               let ready = false;
               for (let attempt = 1; attempt <= maxAttempts; attempt++) {
                 try {
-                  const readyRes = await fetch(
-                    `/api/auth/plan-ready?plan=${encodeURIComponent(planSlug)}`,
-                    {
-                      method: "GET",
-                      headers: {
-                        Authorization: `Token ${grantToken}`,
-                        ...localeHeaders,
-                      },
-                      credentials: "same-origin",
+                  const readyQs = new URLSearchParams({
+                    plan: planSlug,
+                    service: "ai-compilation",
+                  });
+                  const readyRes = await fetch(`/api/auth/plan-ready?${readyQs}`, {
+                    method: "GET",
+                    headers: {
+                      Authorization: `Token ${grantToken}`,
+                      ...localeHeaders,
                     },
-                  );
+                    credentials: "same-origin",
+                  });
+
                   if (readyRes.ok) {
                     const readyJson = (await readyRes.json()) as { ready?: boolean };
                     if (readyJson.ready === true) {

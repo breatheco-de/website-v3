@@ -6,10 +6,10 @@ window_days: 6
 
 entries:
   - date: "2026-12-14"
-    summary: "LeadForm grant_free_plan polls plan-ready (subscription only) before redirect"
+    summary: "LeadForm plan-ready waits for ai-compilation tied to the free plan (~1s × 10)"
     agent_impact:
-      - "After a successful grant-free-plan, LeadForm polls GET /api/auth/plan-ready (~2s × 10) while the submit button stays loading; timeout still redirects (soft)."
-      - "plan-ready is true when me/subscription?only_valid=true includes the free plan slug (no consumable check — those follow the sub)."
+      - "After a successful grant-free-plan, LeadForm polls GET /api/auth/plan-ready?plan=…&service=ai-compilation (~1s × 10) while the submit button stays loading; timeout still redirects (soft)."
+      - "plan-ready is true only when the free plan subscription/financing is live AND an ai-compilation consumable item is linked to that same sub/financing (how_many > 0 or -1)."
       - "Stress: skip (mutate auth path; harness is read-only)."
     tools_changed: false
     paths:
