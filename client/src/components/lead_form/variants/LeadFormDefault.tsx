@@ -275,6 +275,11 @@ export interface LeadFormData {
    * Default true when omitted.
    */
   allow_signup?: boolean;
+  /**
+   * After auth (signup or existing session), grant the free plan via checking+pay.
+   * Soft-fails; lead webhook and success redirect still run. Opt-in (e.g. exercises).
+   */
+  grant_free_plan?: boolean;
   /** @deprecated Prefer `fields.plan.default`. Legacy fallback when fields.plan is omitted. */
   plan?: string;
   subtitle?: string;
@@ -1904,6 +1909,50 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
             fields,
             submissionId,
           );
+        }
+      }
+
+      // Opt-in free-plan grant (checking → pay). Soft-fail: never block lead/success.
+      if (data.grant_free_plan === true) {
+        const grantToken = submitAuthToken || getConsumerToken();
+        const planRaw = fields.plan;
+        const planSlug =
+          typeof planRaw === "string"
+            ? planRaw.trim()
+            : typeof data.plan === "string"
+              ? data.plan.trim()
+              : "";
+        if (grantToken && planSlug) {
+          try {
+            const countryCode =
+              (typeof session.geo?.country_code === "string" && session.geo.country_code) ||
+              (typeof session.geo?.country === "string" && session.geo.country.length === 2
+                ? session.geo.country
+                : undefined);
+            const grantRes = await fetch("/api/auth/grant-free-plan", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Token ${grantToken}`,
+                ...(session.language === "en" || session.language === "es"
+                  ? { "X-Session-Locale": session.language }
+                  : {}),
+              },
+              body: JSON.stringify({
+                plan: planSlug,
+                ...(countryCode ? { country_code: countryCode } : {}),
+              }),
+              credentials: "same-origin",
+            });
+            if (!grantRes.ok) {
+              const errText = await grantRes.text().catch(() => "");
+              console.warn(
+                `[LeadForm] grant-free-plan failed ${grantRes.status}: ${errText.slice(0, 200)}`,
+              );
+            }
+          } catch (err) {
+            console.warn("[LeadForm] grant-free-plan error:", err);
+          }
         }
       }
 

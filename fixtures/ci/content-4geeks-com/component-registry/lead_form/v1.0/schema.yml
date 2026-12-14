@@ -974,6 +974,9 @@ props:
   is_signup:
     type: boolean
     required: false
+  grant_free_plan:
+    type: boolean
+    required: false
   allow_signup:
     type: boolean
     required: false

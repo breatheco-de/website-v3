@@ -6,6 +6,19 @@ window_days: 6
 
 entries:
   - date: "2026-12-14"
+    summary: "LeadForm grant_free_plan — post-auth free bag checkout (checking → pay)"
+    agent_impact:
+      - "Form flag grant_free_plan: true (opt-in) calls POST /api/auth/grant-free-plan after signup or existing consumer token; needs hidden fields.plan free slug. Soft-fails; CRM webhook unchanged."
+      - "is_signup + plan alone still only creates the account / invite↔plan — does not grant Subscription or consumables. Use grant_free_plan on interactive-exercise; leave workshops off unless asked."
+      - "Stress: skip (mutate auth path; harness is read-only)."
+    tools_changed: false
+    paths:
+      - mcp-server/explain/lead-forms.md
+      - server/grant-free-plan.ts
+      - server/routes/auth.ts
+      - client/src/components/lead_form/variants/LeadFormDefault.tsx
+      - shared/component-registry/_common/schema.ts
+  - date: "2026-12-14"
     summary: "update_fields locale writes no longer false-fail as No operations applied"
     agent_impact:
       - "Locale-only update_fields (visibility, section/body copy, meta.*, seo.*) again report success after a successful write — a Nov 12 regression dropped the locale results.push and always returned fail No operations applied even when the API wrote."

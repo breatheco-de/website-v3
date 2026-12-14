@@ -214,6 +214,8 @@ import {
 import { child } from "../logger";
 import { getAuthSettings, isSignupConfigured } from "../settings";
 import { getDefaultContentRoot } from "../site-config";
+import { api } from "../rate-limit/api";
+import { grantFreePlanViaBag } from "../grant-free-plan";
 const log = child({ module: "routes/auth" });
 
 function getAuthContentRoot(res: Response): string {
@@ -837,6 +839,75 @@ export function registerAuthRoutes(app: Express): void {
     } catch (error) {
       log.error({ err: error }, "Signup proxy error:");
       res.status(502).json({ error: "Failed to reach signup service" });
+    }
+  });
+
+  // Free-plan grant after signup (checking → pay). Opt-in from LeadForm via grant_free_plan.
+  api.post(app, "/api/auth/grant-free-plan", { rate: "auth" }, async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || "";
+      const token = authHeader.replace(/^(Token|Bearer)\s+/i, "").trim();
+      if (!token) {
+        res.status(401).json({ error: "Authorization required" });
+        return;
+      }
+
+      const body = (req.body ?? {}) as { plan?: unknown; country_code?: unknown };
+      const planSlug = typeof body.plan === "string" ? body.plan.trim() : "";
+      if (!planSlug) {
+        res.status(400).json({ error: "plan is required" });
+        return;
+      }
+
+      const auth = getAuthSettings(getAuthContentRoot(res));
+      const host = (auth.host || process.env.VITE_BREATHECODE_HOST || BREATHECODE_HOST || "").replace(
+        /\/$/,
+        "",
+      );
+      if (!host || !/^https?:\/\//i.test(host)) {
+        res.status(500).json({
+          error: "Auth host is not configured. Set auth.host in settings or VITE_BREATHECODE_HOST.",
+        });
+        return;
+      }
+
+      const sessionLocale = req.get("x-session-locale")?.trim();
+      const acceptLanguage =
+        sessionLocale === "en" || sessionLocale === "es" ? sessionLocale : "en";
+      const countryCode =
+        typeof body.country_code === "string" && body.country_code.trim()
+          ? body.country_code.trim()
+          : undefined;
+
+      const result = await grantFreePlanViaBag({
+        host,
+        token,
+        planSlug,
+        countryCode,
+        acceptLanguage,
+      });
+
+      if (!result.ok) {
+        log.warn(
+          { planSlug, status: result.status, slug: result.slug, error: result.error },
+          "[GrantFreePlan] failed",
+        );
+        res.status(result.status && result.status >= 400 ? result.status : 502).json({
+          error: result.error,
+          slug: result.slug,
+          details: result.details,
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        already_subscribed: result.already_subscribed === true,
+        data: result.invoice ?? null,
+      });
+    } catch (error) {
+      log.error({ err: error }, "Grant free plan error:");
+      res.status(502).json({ error: "Failed to grant free plan" });
     }
   });
 

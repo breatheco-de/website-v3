@@ -313,6 +313,13 @@ export const leadFormDataSchema = z.object({
   messages: z.record(z.unknown()).optional(),
   is_signup: z.boolean().optional(),
   allow_signup: z.boolean().optional(),
+  /**
+   * When true, after the visitor has a consumer token (new signup or already logged in),
+   * LeadForm calls /api/auth/grant-free-plan (checking → pay) for the resolved free plan.
+   * Soft-fails on error so lead delivery and success redirect still run. Opt-in per form
+   * (e.g. interactive-exercise); not implied by is_signup alone.
+   */
+  grant_free_plan: z.boolean().optional(),
   terms_url: z.string().optional(),
   privacy_url: z.string().optional(),
   consent: z.object({
