@@ -26,7 +26,11 @@ You can finish through any of three channels (same checklist):
 
 Partial answers are saved; only a complete mandatory set seals setup. After seal, `/` is the normal site.
 
-**Preview without finishing:** open `/en` for the empty home (render-only — no connection/MCP secrets on the setup HTML).
+**After Finish setup (browser wizard):** you land on `/en?debug=true` with staff tools **open** and signed in in that browser. Copy the one-time connection token if you need MCP agents.
+
+**Later, without a staff session** (other browser, CLI/MCP sealed the install, cleared storage): a short banner offers **Staff sign-in** (same path as the bug menu). Dismiss hides it for that browser. Visitors who are not editing can dismiss it.
+
+**Preview without finishing:** open `/en` for the empty home (render-only — no connection/MCP secrets on the setup HTML). Older Droplets may still show “finish setup” on the home hero until you edit that page.
 
 Agents must not invent a public domain; keep the IP/`localhost` or ask you.
 

@@ -107,15 +107,15 @@ YML
 slug: home
 meta:
   page_title: "Welcome"
-  description: "Empty Caxton site — finish setup to name it."
+  description: "Home page for your new Caxton site."
   redirects:
     - /en/home
 sections:
   - type: hero
     version: "1.0"
     variant: singleColumn
-    title: "Your site is ready"
-    subtitle: "Finish setup in the staff tools or the setup page, then edit this page."
+    title: "Welcome to your site"
+    subtitle: "Open staff tools to edit this page. Visitors only see what you publish here."
 YML
   fi
 fi

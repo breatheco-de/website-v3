@@ -30,6 +30,11 @@ function mockRes() {
   const res = {
     statusCode: 200,
     body: "",
+    headers: {} as Record<string, string>,
+    setHeader(name: string, value: string) {
+      this.headers[name.toLowerCase()] = value;
+      return this;
+    },
     status(code: number) {
       this.statusCode = code;
       return this;
@@ -42,7 +47,11 @@ function mockRes() {
       return this;
     },
   };
-  return res as unknown as Response & { statusCode: number; body: string };
+  return res as unknown as Response & {
+    statusCode: number;
+    body: string;
+    headers: Record<string, string>;
+  };
 }
 
 describe("marketplace-setup", () => {
@@ -76,6 +85,9 @@ describe("marketplace-setup", () => {
     expect(res.body).toContain("Set up this Caxton");
     expect(res.body).toContain("Preview empty home");
     expect(res.body).toContain("/en");
+    expect(res.body).toContain("/en?debug=true");
+    expect(res.body).toContain("debug-bubble-open");
+    expect(res.headers["cache-control"]).toMatch(/no-store/i);
   });
 
   it("passes through /en", () => {

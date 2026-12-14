@@ -117,13 +117,30 @@ function setupHtml(siteUrl: string, setup: SetupStatus): string {
           return;
         }
         if (data.sealed) {
-          ok.textContent = "Setup complete. Redirecting…";
+          ok.textContent = "Setup complete. Opening staff tools…";
           ok.style.display = "block";
           if (data.token) {
             tokenEl.textContent = "Connection token (copy once for MCP): " + data.token;
             tokenEl.style.display = "block";
           }
-          setTimeout(() => { location.href = "/en"; }, data.token ? 4000 : 800);
+          // Hand off to DebugBubble: localStorage token + ?debug=true + auto-open panel.
+          try {
+            if (data.sessionToken) {
+              var expiryMs = data.expiresAt
+                ? Number(data.expiresAt)
+                : (Date.now() + 7 * 24 * 60 * 60 * 1000);
+              localStorage.setItem("debug_token", data.sessionToken);
+              localStorage.setItem("debug_validated", "true");
+              localStorage.setItem("debug_validated_expiry", String(expiryMs));
+              if (data.username) localStorage.setItem("debug_username", data.username);
+              localStorage.setItem("debug_mode", "true");
+              localStorage.removeItem("debug_ui_dismissed");
+            }
+            sessionStorage.setItem("debug-bubble-open", "true");
+          } catch (storeErr) {}
+          setTimeout(function () {
+            location.href = "/en?debug=true";
+          }, data.token ? 4000 : 800);
         } else {
           ok.textContent = "Saved. Answer any remaining fields, then submit again.";
           ok.style.display = "block";
@@ -155,6 +172,9 @@ export function marketplaceSetupMiddleware(req: Request, res: Response, next: Ne
 
   const siteUrl =
     (process.env.SITE_URL || "").replace(/\/$/, "") || `http://${req.headers.host || "localhost"}`;
+  // Never let nginx HTML microcache keep the wizard after seal (proxy_cache_valid 200).
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.setHeader("Pragma", "no-cache");
   res.status(200).type("html").send(setupHtml(siteUrl, getSetupStatus()));
 }
 

@@ -174,6 +174,7 @@ import {
 
   BREATHECODE_HOST,
   extractToken,
+  isMcpLoopbackRequest,
   requireCapability,
   requireStaffSession,
   safeYamlLoad,
@@ -1719,14 +1720,26 @@ export function registerGithubRoutes(app: Express): void {
   // Get status for a single file (local vs remote)
   app.get("/api/github/file-status", async (req, res) => {
     try {
+      if (!isMcpLoopbackRequest(req)) {
+        const staff = await requireStaffSession(req, res);
+        if (!staff.authorized) return;
+      }
       const filePath = req.query.file as string;
       if (!filePath) {
         res.status(400).json({ error: "Missing file parameter" });
         return;
       }
-      const { getRemoteFileStatus } = await import("../github");
-      const status = await getRemoteFileStatus(filePath);
-      res.json(status);
+      const { getRemoteFileStatus, UnsafeContentPathError } = await import("../github");
+      try {
+        const status = await getRemoteFileStatus(filePath);
+        res.json(status);
+      } catch (inner) {
+        if (inner instanceof UnsafeContentPathError) {
+          res.status(403).json({ error: inner.message });
+          return;
+        }
+        throw inner;
+      }
     } catch (error) {
       log.error({ err: error }, "Error getting file status:");
       res.status(500).json({ error: "Failed to get file status" });
@@ -1831,6 +1844,10 @@ export function registerGithubRoutes(app: Express): void {
   // Pull a single file from remote
   app.post("/api/github/pull-file", async (req, res) => {
     try {
+      if (!isMcpLoopbackRequest(req)) {
+        const staff = await requireStaffSession(req, res);
+        if (!staff.authorized) return;
+      }
       const { filePath } = req.body;
       if (!filePath) {
         res.status(400).json({ error: "Missing filePath" });
@@ -1849,7 +1866,10 @@ export function registerGithubRoutes(app: Express): void {
       if (result.success) {
         res.json({ success: true });
       } else {
-        res.status(400).json({ success: false, error: result.error });
+        const denied =
+          typeof result.error === "string" &&
+          result.error.includes("outside site content folders");
+        res.status(denied ? 403 : 400).json({ success: false, error: result.error });
       }
     } catch (error) {
       log.error({ err: error }, "Error pulling file:");

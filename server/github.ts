@@ -37,7 +37,13 @@ import {
   mirrorComponentRegistryToPersistent,
   mirrorComponentRegistryToPersistentForFile,
 } from "./component-registry-persistent";
+import {
+  assertSafeContentPath,
+  isSafeContentPath,
+  UnsafeContentPathError,
+} from "./safe-content-path";
 const log = child({ module: "github" });
+export { UnsafeContentPathError };
 
 /**
  * Public URLs of entries that still use a shared template present in a pull.
@@ -2328,6 +2334,9 @@ export async function pullSingleFile(
   success: boolean;
   error?: string;
 }> {
+  if (!isSafeContentPath(filePath)) {
+    return { success: false, error: "Access denied: path is outside site content folders" };
+  }
   // Per-file ops: path owns the site (localhost may resolve to the wrong domain).
   const { getSiteConfigs } = await import("./site-config");
   const matchedSite = getSiteConfigs().find((site) => {
@@ -2449,6 +2458,9 @@ export async function commitSingleFile(options: {
   error?: string;
   errorCode?: string;
 }> {
+  if (!isSafeContentPath(options.filePath)) {
+    return { success: false, error: "Access denied: path is outside site content folders" };
+  }
   // Per-file ops: path owns the site (localhost may resolve to the wrong domain).
   const { getSiteConfigs } = await import("./site-config");
   const matchedSite = getSiteConfigs().find((site) => {
@@ -2572,6 +2584,8 @@ export async function getRemoteFileStatus(filePath: string): Promise<{
   localContent?: string;
   remoteContent?: string;
 }> {
+  assertSafeContentPath(filePath);
+
   const { getFileStatus, computeFileSha } = await import("./sync-state");
   const localStatus = getFileStatus(filePath);
   

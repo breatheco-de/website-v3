@@ -202,6 +202,7 @@ export function registerStaffAuthRoutes(app: Express): void {
         username: result.username,
         token: result.token,
         sessionToken: result.sessionToken,
+        expiresAt: result.expiresAt,
         mcpHint: result.mcpHint,
         setup: result.setup,
         sealed: result.sealed,

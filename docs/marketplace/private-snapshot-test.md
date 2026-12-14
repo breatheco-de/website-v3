@@ -18,8 +18,11 @@ Run this **before** submitting a snapshot to the DigitalOcean Vendor Portal. Ful
 
 - [ ] `http://IP/` shows Marketplace setup wizard (first admin + site name; IP OK as host)
 - [ ] `http://IP/en` preview empty home (shared components only — not a branded starter)
-- [ ] Complete mandatory fields (UI, or CLI / MCP) → seals setup
-- [ ] After seal, `/` no longer shows the pending setup page
+- [ ] Complete mandatory fields **in the browser wizard** → seals setup (`incomplete: false`, `missing: []`)
+- [ ] Immediately after seal, plain `GET /` (no query) is **not** still “Set up Caxton” — expect redirect to home (`X-Cache-Status: BYPASS` on `/`). A HIT of the old wizard is a fail (nginx must not microcache `/` / `/setup`).
+- [ ] After wizard seal, land on `/en` with staff bubble **open** and signed in (session from bootstrap)
+- [ ] Home hero does **not** say “finish setup” (points at editing / staff tools)
+- [ ] Second browser (or cleared storage): continue-editing banner → Staff sign-in → bubble sign-in UI
 - [ ] `/health` returns healthy JSON with a boot id
 
 ## Secrets / non-effects

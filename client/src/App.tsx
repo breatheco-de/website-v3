@@ -46,6 +46,11 @@ const PrivateRouter = lazyWithRetry(() => import("@/pages/PrivateRouter"));
 const DebugBubble = lazyWithRetry(() =>
   import("@/components/DebugBubble").then((m) => ({ default: m.DebugBubble })),
 );
+const MarketplaceOwnerBanner = lazyWithRetry(() =>
+  import("@/components/MarketplaceOwnerBanner").then((m) => ({
+    default: m.MarketplaceOwnerBanner,
+  })),
+);
 const ChatWidget = lazyWithRetry(() =>
   import("@/components/ChatWidget").then((m) => ({ default: m.ChatWidget })),
 );
@@ -247,6 +252,9 @@ function App({ ssrQueryClient }: AppProps = {}) {
                   <ProductionStaffTokenModalHost />
                 </Suspense>
               ) : null}
+              <Suspense fallback={null}>
+                <MarketplaceOwnerBanner />
+              </Suspense>
               <IdleMounted>
                 <Suspense fallback={null}><ChatWidget /></Suspense>
                 <DebugBubbleGate />

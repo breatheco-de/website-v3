@@ -424,14 +424,15 @@ async function getConflictError(
   relativePath: string,
   fieldEntries: Array<[string, unknown]>,
   intendedChangeLabel: Record<string, unknown>,
-  domain?: string
+  domain?: string,
+  mcpToken?: string,
 ): Promise<McpTextResult | null> {
   const currentData = (fs.existsSync(filePath) ? safeLoad(fs.readFileSync(filePath, "utf-8")) : null) || {};
   for (const [fp, val] of fieldEntries) {
     setValueAtPath(currentData, fp, val);
   }
   const intendedContent = safeDump(currentData);
-  const conflictCheck = await checkRemoteConflict(relativePath, domain);
+  const conflictCheck = await checkRemoteConflict(relativePath, domain, mcpToken);
   if (conflictCheck.conflict) {
     return conflictError({
       relativePath,
@@ -981,11 +982,14 @@ function githubCommitWarning(result: {
  */
 async function checkRemoteConflict(
   filePath: string,
-  domain?: string
+  domain?: string,
+  mcpToken?: string,
 ): Promise<{ conflict: true; remoteContent: string } | { conflict: false }> {
   try {
     const url = `http://127.0.0.1:${MAIN_SERVER_PORT}/api/github/file-status?file=${encodeURIComponent(filePath)}`;
-    const res = await fetch(url);
+    const res = await fetch(url, {
+      headers: internalHeaders(mcpToken, { site: domain, omitJsonContentType: true }),
+    });
     if (!res.ok) return { conflict: false };
     const data = await res.json() as {
       hasConflict?: boolean;
@@ -4264,6 +4268,7 @@ export function registerPageTools(
           localeEntries,
           { updates: localeEntries.map(([p, v]) => ({ field_path: p, value: v })) },
           domain,
+          mcpToken,
         );
         if (conflictErr) return conflictErr;
       }
@@ -4274,6 +4279,7 @@ export function registerPageTools(
           commonEntries,
           { updates: commonEntries.map(([p, v]) => ({ field_path: p, value: v })) },
           domain,
+          mcpToken,
         );
         if (conflictErr) return conflictErr;
       }
@@ -8303,7 +8309,7 @@ appendSharedTemplateHtmlCacheWarning(warnings, apiResult.data, layoutTarget);
       const intendedContent = safeDump(localeData);
 
       const relativePath = `${contentFolder}/${pathInfo.relativeHint}`;
-      const conflictCheck = await checkRemoteConflict(relativePath, domain);
+      const conflictCheck = await checkRemoteConflict(relativePath, domain, mcpToken);
       if (conflictCheck.conflict) {
         return conflictError({
           relativePath,
@@ -8504,7 +8510,7 @@ appendSharedTemplateHtmlCacheWarning(warnings, apiResult.data, layoutTarget);
       const intendedContent = safeDump({ ...localeData, sections: reorderedSections });
 
       const relativePath = `${contentFolder}/${pathInfo.relativeHint}`;
-      const conflictCheck = await checkRemoteConflict(relativePath, domain);
+      const conflictCheck = await checkRemoteConflict(relativePath, domain, mcpToken);
       if (conflictCheck.conflict) {
         return conflictError({
           relativePath,
@@ -8706,7 +8712,7 @@ appendSharedTemplateHtmlCacheWarning(warnings, apiResult.data, layoutTarget);
         currentData.meta = { ...existingMeta, ...meta };
       }
       const intendedContent = safeDump(currentData);
-      const conflictCheck = await checkRemoteConflict(relativePath, domain);
+      const conflictCheck = await checkRemoteConflict(relativePath, domain, mcpToken);
       if (conflictCheck.conflict) {
         return conflictError({
           relativePath,
@@ -9439,7 +9445,7 @@ appendSharedTemplateHtmlCacheWarning(warnings, apiResult.data, layoutTarget);
       }
 
       if (fs.existsSync(targetFilePath)) {
-        const conflictCheck = await checkRemoteConflict(targetRelPath, domain);
+        const conflictCheck = await checkRemoteConflict(targetRelPath, domain, mcpToken);
         if (conflictCheck.conflict) {
           return conflictError({
             relativePath: targetRelPath,

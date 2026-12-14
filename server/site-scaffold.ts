@@ -145,7 +145,7 @@ sections:
     version: "1.0"
     variant: singleColumn
     title: "Welcome to ${displayName}"
-    subtitle: "Your new site is ready. Start editing this page to get started."
+    subtitle: "Open staff tools to edit this page. Visitors only see what you publish here."
     cta_buttons:
       - text: Get Started
         url: /en/about

@@ -11,6 +11,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ActivateGitHubLoginModal } from "./ActivateGitHubLoginModal";
+import { OPEN_STORAGE_KEY } from "../types";
 
 export type FirstAdminSetupPanelProps = {
   hasExistingToken: boolean;
@@ -149,7 +150,17 @@ export function FirstAdminSetupPanel(props: FirstAdminSetupPanelProps) {
         <Button
           size="sm"
           className="w-full"
-          onClick={() => void props.onSessionReady(success.sessionToken)}
+          onClick={() => {
+            void (async () => {
+              try {
+                sessionStorage.setItem(OPEN_STORAGE_KEY, "true");
+              } catch {
+                /* ignore */
+              }
+              await props.onSessionReady(success.sessionToken);
+              window.location.assign("/en?debug=true");
+            })();
+          }}
           data-testid="button-bootstrap-continue"
         >
           Continue to staff tools
