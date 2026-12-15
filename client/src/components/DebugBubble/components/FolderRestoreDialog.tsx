@@ -285,14 +285,32 @@ export function FolderRestoreDialog({
                           )}
                         </div>
                         {f.restorable && (
-                          <a
-                            href={`/api/git/file-at?${new URLSearchParams({ file: f.path, sha: data.sourceSha })}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
                             className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground shrink-0"
+                            onClick={async () => {
+                              try {
+                                const res = await apiFetch(
+                                  `/api/git/file-at?${new URLSearchParams({ file: f.path, sha: data.sourceSha })}`,
+                                );
+                                if (!res.ok) throw new Error("Preview failed");
+                                const text = await res.text();
+                                const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+                                const url = URL.createObjectURL(blob);
+                                window.open(url, "_blank", "noopener,noreferrer");
+                                // Revoke after the new tab has a chance to load
+                                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                              } catch {
+                                toast({
+                                  title: "Preview failed",
+                                  description: "Could not load file at that revision.",
+                                  variant: "destructive",
+                                });
+                              }
+                            }}
                           >
                             Preview
-                          </a>
+                          </button>
                         )}
                       </li>
                     ))}

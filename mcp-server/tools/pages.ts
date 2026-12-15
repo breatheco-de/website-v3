@@ -52,7 +52,7 @@ import {
   dropAgentSession,
   registerAgentSession,
 } from "../lib/agent-session-store.js";
-import { getActiveRoleId } from "../lib/auth.js";
+import { getActiveMcpToken, getActiveRoleId } from "../lib/auth.js";
 import {
   isExactAgentModel,
   isServerAgentSessionId,
@@ -985,7 +985,12 @@ async function checkRemoteConflict(
 ): Promise<{ conflict: true; remoteContent: string } | { conflict: false }> {
   try {
     const url = `http://127.0.0.1:${MAIN_SERVER_PORT}/api/github/file-status?file=${encodeURIComponent(filePath)}`;
-    const res = await fetch(url);
+    const res = await fetch(url, {
+      headers: buildLoopbackHeaders(getActiveMcpToken() || undefined, {
+        site: domain,
+        omitJsonContentType: true,
+      }),
+    });
     if (!res.ok) return { conflict: false };
     const data = await res.json() as {
       hasConflict?: boolean;
