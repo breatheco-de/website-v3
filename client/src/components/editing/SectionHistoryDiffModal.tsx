@@ -16,6 +16,7 @@ import {
   unescapeYamlDump,
 } from "@shared/templateVars";
 import { sectionMatchesId } from "@shared/sectionIdentity";
+import { apiFetch } from "@/lib/queryClient";
 
 function extractSectionObject(
   pageYaml: string,
@@ -55,7 +56,7 @@ function dumpSectionYaml(section: unknown | undefined): string {
 }
 
 async function fetchFileAt(filePath: string, sha: string, signal: AbortSignal): Promise<string | null> {
-  const res = await fetch(
+  const res = await apiFetch(
     `/api/git/file-at?file=${encodeURIComponent(filePath)}&sha=${encodeURIComponent(sha)}`,
     { signal },
   );

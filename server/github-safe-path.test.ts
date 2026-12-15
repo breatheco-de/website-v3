@@ -9,7 +9,6 @@ vi.mock("./site-config", () => ({
 }));
 
 import { pullSingleFile, commitSingleFile, getRemoteFileStatus } from "./github";
-import { UnsafeContentPathError } from "./safe-content-path";
 
 describe("github path guards", () => {
   beforeEach(() => {
@@ -32,6 +31,8 @@ describe("github path guards", () => {
   });
 
   it("getRemoteFileStatus throws before reading unsafe paths", async () => {
-    await expect(getRemoteFileStatus("../.env")).rejects.toBeInstanceOf(UnsafeContentPathError);
+    await expect(getRemoteFileStatus("../.env")).rejects.toThrow(
+      /content folder|Invalid file path/i,
+    );
   });
 });

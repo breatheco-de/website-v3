@@ -2602,9 +2602,49 @@ export async function commitSingleFile(options: {
 }
 
 /**
+ * Reject path traversal / absolute paths and require the path to stay under the
+ * site content folder (e.g. site_4geeks-com/...). Used by file-status and similar.
+ */
+export function assertSafeContentRelativePath(
+  filePath: unknown,
+  contentRootName: string,
+): { ok: true; normalized: string } | { ok: false; error: string } {
+  if (!filePath || typeof filePath !== "string") {
+    return { ok: false, error: "Missing file parameter" };
+  }
+  const normalized = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+  if (
+    /[;&|`$<>]/.test(normalized) ||
+    normalized.split("/").includes("..") ||
+    path.isAbsolute(filePath) ||
+    path.isAbsolute(normalized) ||
+    normalized.startsWith("~")
+  ) {
+    return { ok: false, error: "Invalid file path" };
+  }
+  const root = contentRootName.replace(/\/+$/, "");
+  if (!root) {
+    return { ok: false, error: "contentRoot is required" };
+  }
+  if (normalized !== root && !normalized.startsWith(`${root}/`)) {
+    return { ok: false, error: "File must be inside this site's content folder" };
+  }
+  const cwd = process.cwd();
+  const full = path.resolve(cwd, normalized);
+  const rootAbs = path.resolve(cwd, root);
+  if (full !== rootAbs && !full.startsWith(rootAbs + path.sep)) {
+    return { ok: false, error: "Invalid file path" };
+  }
+  return { ok: true, normalized };
+}
+
+/**
  * Get file status comparing local vs remote
  */
-export async function getRemoteFileStatus(filePath: string): Promise<{
+export async function getRemoteFileStatus(
+  filePath: string,
+  opts?: { contentRoot?: string },
+): Promise<{
   exists: boolean;
   localSha: string | null;
   remoteSha: string | null;
@@ -2613,7 +2653,22 @@ export async function getRemoteFileStatus(filePath: string): Promise<{
   localContent?: string;
   remoteContent?: string;
 }> {
-  assertSafeContentPath(filePath);
+  const { getSiteConfigs } = await import("./site-config");
+  const contentRoot =
+    opts?.contentRoot ||
+    getSiteConfigs().find((site) => {
+      const prefix = site.contentFolder.replace(/\/$/, "") + "/";
+      return filePath.startsWith(prefix) || filePath === site.contentFolder;
+    })?.contentFolder;
+
+  if (!contentRoot) {
+    throw new Error("File must be inside a known site content folder");
+  }
+  const safe = assertSafeContentRelativePath(filePath, contentRoot);
+  if (!safe.ok) {
+    throw new Error(safe.error);
+  }
+  filePath = safe.normalized;
 
   const { getFileStatus, computeFileSha } = await import("./sync-state");
   const localStatus = getFileStatus(filePath);
@@ -2621,7 +2676,7 @@ export async function getRemoteFileStatus(filePath: string): Promise<{
   // Get remote file info
   const remoteResult = await getRemoteFileContent(filePath);
   
-  const fullPath = path.join(process.cwd(), filePath);
+  const fullPath = path.resolve(process.cwd(), filePath);
   let localContent: string | undefined;
   let localSha: string | null = null;
   

@@ -1425,6 +1425,9 @@ variant_props:
         allow_signup:
           type: boolean
           required: false
+        grant_free_plan:
+          type: boolean
+          required: false
         terms_url:
           type: string
           required: false
@@ -2886,6 +2889,9 @@ variant_props:
               type: boolean
               required: false
             allow_signup:
+              type: boolean
+              required: false
+            grant_free_plan:
               type: boolean
               required: false
             terms_url:

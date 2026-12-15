@@ -52,7 +52,7 @@ import {
   dropAgentSession,
   registerAgentSession,
 } from "../lib/agent-session-store.js";
-import { getActiveRoleId } from "../lib/auth.js";
+import { getActiveMcpToken, getActiveRoleId } from "../lib/auth.js";
 import {
   isExactAgentModel,
   isServerAgentSessionId,

@@ -34,6 +34,7 @@ import {
   type WorkLabel,
 } from "@/components/editing/WorkLabelModal";
 import { getDebugToken, resolveAuthorName, resolveStaffId, getDebugStaffId } from "@/hooks/useDebugAuth";
+import { apiFetch } from "@/lib/queryClient";
 import { useContentTypes, useContentTypesRaw, getFolderFromType } from "@/hooks/useContentTypes";
 import { useToast } from "@/hooks/use-toast";
 import { useVariableDefinitions, useVariableContext } from "@/hooks/useVariables";
@@ -567,7 +568,7 @@ export function EditableSection({ children, section, index, sectionType, content
     if (sectionId) params.set("sectionId", sectionId);
     if (opts?.cursor) params.set("cursor", opts.cursor);
 
-    const data = await fetch(`/api/git/section-history?${params.toString()}`).then((r) => r.json());
+    const data = await apiFetch(`/api/git/section-history?${params.toString()}`).then((r) => r.json());
     const entries = Array.isArray(data.entries) ? data.entries : [];
     if (typeof data.repoUrl === "string" && data.repoUrl.trim()) {
       setHistoryRepoUrl(data.repoUrl.replace(/\.git$/, "").replace(/\/$/, ""));
@@ -1778,7 +1779,7 @@ export function EditableSection({ children, section, index, sectionType, content
                         try {
                           const filePath = buildPageYamlPath();
                           if (!filePath) throw new Error("missing path");
-                          const res = await fetch(`/api/git/file-at?file=${encodeURIComponent(filePath)}&sha=${entry.sha}`);
+                          const res = await apiFetch(`/api/git/file-at?file=${encodeURIComponent(filePath)}&sha=${entry.sha}`);
                           if (!res.ok) throw new Error("not found");
                           const text = await res.text();
                           const { escaped, map } = escapeTemplateVars(text);
