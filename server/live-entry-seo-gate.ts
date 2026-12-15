@@ -153,28 +153,27 @@ export function evaluateLiveEntrySeoAndRequiredFields(
   // DB-backed pages (exercises, workshops, …): required fields and {{ entry.* }} meta live on
   // the cached source item, not on an empty draft overlay. Hydrate like delivery — do not
   // require those values to be copied into the YAML (that would freeze overrides).
+  // entryItemLayer is a no-op (null) for file-backed types.
   let dbSingleEntry: Record<string, unknown> | undefined;
-  if (config?.database?.slug) {
-    try {
-      const root = contentRoot ?? getDefaultContentRoot();
-      const layer = entryItemLayer(
-        {
-          contentRoot: root,
-          getDatabase: () => contentIndex.getDatabase(),
-        },
-        contentType,
-        slug,
-        locale,
-        undefined,
-        opts.variant,
-      );
-      if (layer) {
-        pageForResolve = deepMerge(pageForResolve, layer.fields) as Record<string, unknown>;
-        dbSingleEntry = layer.singleEntry;
-      }
-    } catch {
-      /* missing cache / harness without DB — gate falls through on pageData alone */
+  try {
+    const root = contentRoot ?? getDefaultContentRoot();
+    const layer = entryItemLayer(
+      {
+        contentRoot: root,
+        getDatabase: () => contentIndex.getDatabase(),
+      },
+      contentType,
+      slug,
+      locale,
+      undefined,
+      opts.variant,
+    );
+    if (layer) {
+      pageForResolve = deepMerge(pageForResolve, layer.fields) as Record<string, unknown>;
+      dbSingleEntry = layer.singleEntry;
     }
+  } catch {
+    /* missing cache / harness without DB — gate falls through on pageData alone */
   }
 
   // Site globals in meta (e.g. hiring rate) must resolve before the leftover-{{ }} gate.

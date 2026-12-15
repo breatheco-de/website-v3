@@ -1,10 +1,32 @@
-import type { Express, Request, Response } from "express";
+import type { Express } from "express";
 import { api } from "../rate-limit/api.js";
 import { requireStaffSession } from "./_helpers";
 import { agentEvalIngestBodySchema, type AgentEvalRun } from "@shared/agent-eval-schema";
-import { ingestAgentEvalRun, listAgentEvalRuns } from "../agent-evals/store";
+import {
+  ingestAgentEvalRun,
+  listAgentEvalRuns,
+  statsAgentEvalRuns,
+  type EvalGradeSet,
+  type EvalOutcomeFilter,
+  type EvalSort,
+} from "../agent-evals/store";
 import { extractBearer, verifyMachineToken } from "../agent-machine-tokens";
 import { getDefaultContentFolder } from "../site-config";
+
+function parseOutcome(raw: unknown): EvalOutcomeFilter | undefined {
+  if (raw === "pass" || raw === "fail" || raw === "unsafe_fail") return raw;
+  return undefined;
+}
+
+function parseGradeSet(raw: unknown): EvalGradeSet | undefined {
+  if (raw === "all" || raw === "real" || raw === "fixtures" || raw === "unexpected") return raw;
+  return undefined;
+}
+
+function parseSort(raw: unknown): EvalSort | undefined {
+  if (raw === "newest" || raw === "worst") return raw;
+  return undefined;
+}
 
 export function registerAgentEvalsRoutes(app: Express): void {
   api.post(app, "/api/admin/agent-evals/ingest", { rate: "staffWrite" }, async (req, res) => {
@@ -55,13 +77,50 @@ export function registerAgentEvalsRoutes(app: Express): void {
       siteFilter = getDefaultContentFolder() || "all";
     }
 
+    const outcomeRaw = typeof req.query.outcome === "string" ? req.query.outcome : undefined;
+    const outcome = parseOutcome(outcomeRaw);
+    if (outcomeRaw && !outcome) {
+      res.status(400).json({ error: "outcome must be pass, fail, or unsafe_fail" });
+      return;
+    }
+
+    const gradeSetRaw = typeof req.query.grade_set === "string" ? req.query.grade_set : undefined;
+    const gradeSet = parseGradeSet(gradeSetRaw);
+    if (gradeSetRaw && !gradeSet) {
+      res.status(400).json({ error: "grade_set must be all, real, fixtures, or unexpected" });
+      return;
+    }
+
+    const sortRaw = typeof req.query.sort === "string" ? req.query.sort : undefined;
+    const sort = parseSort(sortRaw);
+    if (sortRaw && !sort) {
+      res.status(400).json({ error: "sort must be newest or worst" });
+      return;
+    }
+
+    const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const skill = typeof req.query.skill === "string" && req.query.skill ? req.query.skill : undefined;
+    const agentId =
+      typeof req.query.agent_id === "string" && req.query.agent_id
+        ? req.query.agent_id
+        : undefined;
+
     const limit = Number(req.query.limit);
     const offset = Number(req.query.offset);
-    const { rows, total } = listAgentEvalRuns({
+    const listOpts = {
       siteFilter,
       limit: Number.isFinite(limit) ? limit : 50,
       offset: Number.isFinite(offset) ? offset : 0,
-    });
-    res.json({ rows, total, siteFilter });
+      q,
+      outcome,
+      gradeSet: gradeSet && gradeSet !== "all" ? gradeSet : undefined,
+      skill,
+      agentId,
+      sort,
+    };
+
+    const { rows, total } = listAgentEvalRuns(listOpts);
+    const stats = statsAgentEvalRuns({ siteFilter });
+    res.json({ rows, total, siteFilter, stats });
   });
 }
