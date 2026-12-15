@@ -6,10 +6,9 @@ window_days: 6
 
 entries:
   - date: "2026-12-14"
-    summary: "LeadForm plan-ready waits for ai-compilation tied to the free plan (~1s × 20)"
+    summary: "Remove LeadForm plan-ready poll after grant_free_plan (LearnPack refreshes consumables)"
     agent_impact:
-      - "After a successful grant-free-plan, LeadForm polls GET /api/auth/plan-ready?plan=…&service=ai-compilation (~1s × 20) while the submit button stays loading; timeout still redirects (soft)."
-      - "plan-ready is true only when the free plan subscription/financing is live AND an ai-compilation consumable item is linked to that same sub/financing (how_many > 0 or -1)."
+      - "grant_free_plan still POSTs /api/auth/grant-free-plan (checking → pay) then redirects; no more GET /api/auth/plan-ready wait."
       - "Stress: skip (mutate auth path; harness is read-only)."
     tools_changed: false
     paths:

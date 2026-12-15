@@ -128,7 +128,7 @@ fields:
 grant_free_plan: true
 ```
 
-Runtime then calls `POST /api/auth/grant-free-plan` after the visitor has a consumer token (new signup or already logged in), using the resolved free plan slug. On success it polls `GET /api/auth/plan-ready` (~1s × 20) until `me/subscription` has that plan and `me/service/consumable` has a usable `ai-compilation` item linked to that subscription/financing (`how_many` > 0 or -1); timeout still continues (soft). Failures are soft (lead webhook + success redirect still run). Opt-in per form — not implied by `is_signup`. Use on interactive-exercise forms; leave off for workshops unless product asks for it.
+Runtime then calls `POST /api/auth/grant-free-plan` after the visitor has a consumer token (new signup or already logged in), using the resolved free plan slug, then continues to the success redirect (LearnPack refreshes consumables on its side). Failures are soft (lead webhook + success redirect still run). Opt-in per form — not implied by `is_signup`. Use on interactive-exercise forms; leave off for workshops unless product asks for it.
 
 Live submit builds the body from the map only (no legacy payload merge). `conversion_info` is always appended in code — not editable in the map.
 

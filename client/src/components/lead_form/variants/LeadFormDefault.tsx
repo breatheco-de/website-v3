@@ -1938,16 +1938,14 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
               (typeof session.geo?.country === "string" && session.geo.country.length === 2
                 ? session.geo.country
                 : undefined);
-            const localeHeaders =
-              session.language === "en" || session.language === "es"
-                ? { "X-Session-Locale": session.language }
-                : {};
             const grantRes = await fetch("/api/auth/grant-free-plan", {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
                 Authorization: `Token ${grantToken}`,
-                ...localeHeaders,
+                ...(session.language === "en" || session.language === "es"
+                  ? { "X-Session-Locale": session.language }
+                  : {}),
               },
               body: JSON.stringify({
                 plan: planSlug,
@@ -1960,45 +1958,6 @@ export default function LeadForm({ data, termsStyle }: LeadFormProps) {
               console.warn(
                 `[LeadForm] grant-free-plan failed ${grantRes.status}: ${errText.slice(0, 200)}`,
               );
-            } else {
-              // Poll (~1s × 20) until ai-compilation from this plan is usable.
-              const maxAttempts = 20;
-              const intervalMs = 1000;
-              let ready = false;
-              for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-                try {
-                  const readyQs = new URLSearchParams({
-                    plan: planSlug,
-                    service: "ai-compilation",
-                  });
-                  const readyRes = await fetch(`/api/auth/plan-ready?${readyQs}`, {
-                    method: "GET",
-                    headers: {
-                      Authorization: `Token ${grantToken}`,
-                      ...localeHeaders,
-                    },
-                    credentials: "same-origin",
-                  });
-
-                  if (readyRes.ok) {
-                    const readyJson = (await readyRes.json()) as { ready?: boolean };
-                    if (readyJson.ready === true) {
-                      ready = true;
-                      break;
-                    }
-                  }
-                } catch {
-                  // keep polling
-                }
-                if (attempt < maxAttempts) {
-                  await new Promise((r) => setTimeout(r, intervalMs));
-                }
-              }
-              if (!ready) {
-                console.warn(
-                  "[LeadForm] plan-ready timed out; continuing to success redirect",
-                );
-              }
             }
           } catch (err) {
             console.warn("[LeadForm] grant-free-plan error:", err);
