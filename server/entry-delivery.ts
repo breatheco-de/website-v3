@@ -96,6 +96,12 @@ export async function loadEntryForDelivery(
     attachVariableFieldsToSections(data.sections);
     applyComponentSectionDefaults(data.sections);
     applyComponentImageSizes(data.sections);
+    const { applyBlogBreadcrumbToSections } = await import("./blog-breadcrumb");
+    applyBlogBreadcrumbToSections(data.sections as Array<Record<string, unknown>>, {
+      contentType,
+      locale,
+      category: data.category ?? entry?.category,
+    });
   }
 
   return {

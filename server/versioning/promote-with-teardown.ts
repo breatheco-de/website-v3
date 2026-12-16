@@ -786,6 +786,33 @@ export async function promoteVariantWithOptionalTeardown(
       }
     }
 
+    // Live address change on promote: old URL must already be in meta.redirects (same rule as rename).
+    if (!templateMode && liveContent && liveOwnSlug && chosenSlug && chosenSlug !== liveOwnSlug && !isNewLanguage) {
+      const { resolveCurrentLocaleUrl, redirectPathsFromMeta, normalizeRedirectPath } = await import("../locale-url-slug");
+      const liveParsed = (safeLoadYaml(liveContent) as Record<string, unknown>) || {};
+      const oldUrl = resolveCurrentLocaleUrl({
+        contentType,
+        entryIdentity: slug,
+        locale,
+        parsed: liveParsed,
+        commonData: commonForGate,
+        ci,
+      });
+      const draftRedirects = redirectPathsFromMeta(parsedVariant);
+      const liveRedirects = redirectPathsFromMeta(liveParsed);
+      const known = new Set([...draftRedirects, ...liveRedirects]);
+      if (!known.has(normalizeRedirectPath(oldUrl))) {
+        return {
+          ok: false,
+          code: "create_redirect_required",
+          error:
+            `Cannot promote: changing the live address from "${liveOwnSlug}" to "${chosenSlug}" requires ` +
+            `the old URL (${oldUrl}) in meta.redirects on the draft (or live file) in the same change.`,
+          details: { old_url: oldUrl, old_slug: liveOwnSlug, new_slug: chosenSlug },
+        };
+      }
+    }
+
     // Component text limits (schema.yml text_limits). Only text that differs
     // from live counts; agents cannot override, staff can confirm.
     const liveForGate = liveContent

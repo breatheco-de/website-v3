@@ -117,7 +117,7 @@ describe("runInternalLinkGate", () => {
     expect(res.failure?.broken_internal_links[0]).toMatchObject({ link: "/en/blog/ai/new-post", draft_target: true });
   });
 
-  it("redirecting links pass with a warning", () => {
+  it("blocks redirecting links on live save once enforced", () => {
     setInternalLinkGateEnforcementForTests(() => true);
     const res = runInternalLinkGate({
       ci,
@@ -126,8 +126,44 @@ describe("runInternalLinkGate", () => {
       pageIsDraft: false,
       intent: "save",
     });
+    expect(res.failure?.code).toBe("internal_link_redirects");
+    expect(res.failure?.redirected_internal_links?.[0]).toMatchObject({
+      link: "/en/old-apply",
+      final_url: "/en/apply",
+    });
+  });
+
+  it("blocks cross-locale links on live save once enforced", () => {
+    setInternalLinkGateEnforcementForTests(() => true);
+    const res = runInternalLinkGate({
+      ci,
+      locale: "en",
+      pageData: page("[es](/es/premios)"),
+      pageIsDraft: false,
+      intent: "save",
+    });
+    expect(res.failure?.code).toBe("internal_link_cross_locale");
+    expect(res.failure?.cross_locale_internal_links?.[0]).toMatchObject({
+      link: "/es/premios",
+      link_locale: "es",
+      page_locale: "en",
+    });
+  });
+
+  it("draft saves only warn on redirecting and cross-locale links", () => {
+    setInternalLinkGateEnforcementForTests(() => true);
+    const res = runInternalLinkGate({
+      ci,
+      locale: "en",
+      pageData: page("[b](/en/old-apply) [es](/es/premios)"),
+      pageIsDraft: true,
+      intent: "save",
+    });
     expect(res.failure).toBeNull();
-    expect(res.warnings[0]?.code).toBe("internal_link_redirects");
+    expect(res.warnings.map((w) => w.code).sort()).toEqual([
+      "internal_link_cross_locale",
+      "internal_link_redirects",
+    ]);
   });
 });
 

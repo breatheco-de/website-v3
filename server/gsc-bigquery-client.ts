@@ -308,15 +308,16 @@ export function buildOrganicQueryMatchSql(
       params: { needle },
     };
   }
+  // BigQuery GoogleSQL LIKE has no ESCAPE clause; `\` already escapes %, _, and \.
   const escaped = escapeLikePattern(needle);
   if (match === "starts_with") {
     return {
-      sql: "LOWER(COALESCE(query, '')) LIKE CONCAT(@needle_like, '%') ESCAPE '\\\\'",
+      sql: "LOWER(COALESCE(query, '')) LIKE CONCAT(@needle_like, '%')",
       params: { needle_like: escaped },
     };
   }
   return {
-    sql: "LOWER(COALESCE(query, '')) LIKE CONCAT('%', @needle_like, '%') ESCAPE '\\\\'",
+    sql: "LOWER(COALESCE(query, '')) LIKE CONCAT('%', @needle_like, '%')",
     params: { needle_like: escaped },
   };
 }

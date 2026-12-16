@@ -25,9 +25,10 @@ describe("escapeLikePattern", () => {
 });
 
 describe("buildOrganicQueryMatchSql", () => {
-  it("builds contains with escaped like", () => {
+  it("builds contains with escaped like and no ESCAPE clause", () => {
     const r = buildOrganicQueryMatchSql("contains", "py%");
     expect(r.sql).toContain("LIKE CONCAT('%'");
+    expect(r.sql).not.toMatch(/\bESCAPE\b/i);
     expect(r.params.needle_like).toBe("py\\%");
   });
 
@@ -37,9 +38,10 @@ describe("buildOrganicQueryMatchSql", () => {
     expect(r.params.needle).toBe("python");
   });
 
-  it("builds starts_with", () => {
+  it("builds starts_with without ESCAPE clause", () => {
     const r = buildOrganicQueryMatchSql("starts_with", "py");
     expect(r.sql).toContain("CONCAT(@needle_like, '%')");
+    expect(r.sql).not.toMatch(/\bESCAPE\b/i);
     expect(r.params.needle_like).toBe("py");
   });
 });

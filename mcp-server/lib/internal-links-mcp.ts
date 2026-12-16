@@ -3,6 +3,8 @@
  */
 import {
   BROKEN_INTERNAL_LINKS_CODE,
+  INTERNAL_LINK_CROSS_LOCALE_CODE,
+  INTERNAL_LINK_REDIRECTS_CODE,
   type BrokenInternalLink,
   type InternalLinkWarning,
 } from "../../shared/internalLinkGate.js";
@@ -48,7 +50,11 @@ export function internalLinkWarnings(raw: unknown): McpWarning[] {
 }
 
 export function isBrokenInternalLinksError(code: unknown): boolean {
-  return code === BROKEN_INTERNAL_LINKS_CODE;
+  return (
+    code === BROKEN_INTERNAL_LINKS_CODE ||
+    code === INTERNAL_LINK_REDIRECTS_CODE ||
+    code === INTERNAL_LINK_CROSS_LOCALE_CODE
+  );
 }
 
 /** Save or publish blocked: the page links to URLs that do not resolve to a live page. */
@@ -105,7 +111,8 @@ export function brokenInternalLinksResult(
             "Every internal link on the page is checked (markdown, <a href>, url/link/*_url fields, bare /en/ and /es/ paths), not only the field you edited; " +
             "an existing broken link elsewhere on the page also blocks. Live = same answer as Redirects → Test a URL. " +
             "Links to pages that are still drafts block on live saves and publish; draft saves only warn. " +
-            "Links that redirect to a live page pass with a warning (link to the final URL). Never invent slugs: copy URLs from list/get tools.",
+            "Links that redirect, or that point at another language, also block on live saves and publish — use the final same-language URL. " +
+            "Never invent slugs: copy URLs from list/get tools.",
         },
       ],
     },

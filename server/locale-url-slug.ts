@@ -306,6 +306,12 @@ export function validateLocaleUrlSlugFormat(slug: string): string | null {
   if (!isSlug(slug)) {
     return `Invalid slug format. ${SLUG_FORMAT_HINT}`;
   }
+  if (/draft/i.test(slug)) {
+    return (
+      'Public URL slug cannot contain "draft". ' +
+      "Choose a permanent address without that word (draft files like draft.en.yml are fine)."
+    );
+  }
   return null;
 }
 
@@ -349,25 +355,27 @@ export type RedirectPolicyResult =
   | { ok: true }
   | { ok: false; statusCode: number; error: string; code: string };
 
-/** MCP rename policy: entries >= 24h old must pass create_redirect: true explicitly. */
+/**
+ * Live public-slug changes always require create_redirect: true (adds the old URL
+ * to meta.redirects). Age and enforceRedirectPolicy are ignored so UI/MCP cannot bypass.
+ * Draft-only renames (isLiveSlugChange false) stay unrestricted.
+ */
 export function assertCreateRedirectIfRequired(opts: {
   ageHours: number | null;
   createRedirect: boolean;
   isLiveSlugChange: boolean;
   enforceRedirectPolicy: boolean;
 }): RedirectPolicyResult {
-  if (!opts.enforceRedirectPolicy || !opts.isLiveSlugChange) {
+  if (!opts.isLiveSlugChange) {
     return { ok: true };
   }
-  const age = opts.ageHours ?? 0;
-  if (age < 24) return { ok: true };
   if (opts.createRedirect) return { ok: true };
   return {
     ok: false,
     statusCode: 400,
     code: "create_redirect_required",
     error:
-      "Entry published_at is >= 24h ago. Live slug changes require create_redirect: true " +
+      "Live slug changes require create_redirect: true " +
       "(adds old URL to meta.redirects) or omit the slug change.",
   };
 }

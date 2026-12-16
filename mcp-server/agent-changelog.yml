@@ -6,6 +6,18 @@ window_days: 6
 
 entries:
   - date: "2026-12-16"
+    summary: "Internal-link gate blocks redirects and cross-locale links on live save/publish"
+    agent_impact:
+      - "After migration 005_fix_broken_internal_links on the site, live saves/publish fail for links that 301 or point at another language — use the final same-language URL. Codes: internal_link_redirects, internal_link_cross_locale (same MCP envelope as broken_internal_links)."
+      - "Draft saves still only warn. Locale homes (/ /en /es) stay allowed. Live slug rename always requires create_redirect; public slugs containing draft are rejected."
+      - "Stress: skip (mutate-only gates; harness is read-only)."
+    tools_changed: false
+    paths:
+      - server/internal-link-gate.ts
+      - shared/internalLinkGate.ts
+      - mcp-server/lib/internal-links-mcp.ts
+      - server/locale-url-slug.ts
+  - date: "2026-12-16"
     summary: "Article markdown ```youtube click-to-play facade"
     agent_impact:
       - "In article.content / blog entry.content, embed YouTube with a ```youtube fence (id or watch URL). Optional poster=https://…; default thumb is hqdefault. iframe mounts only on click — no autoplay."

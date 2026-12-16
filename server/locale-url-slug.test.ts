@@ -26,27 +26,61 @@ describe("resolveLocaleUrlSlug", () => {
 });
 
 describe("assertCreateRedirectIfRequired", () => {
-  it("requires create_redirect when entry is 24h+ and policy enforced", () => {
+  it("requires create_redirect on any live slug change", () => {
     const fail = assertCreateRedirectIfRequired({
       ageHours: 25,
       createRedirect: false,
       isLiveSlugChange: true,
-      enforceRedirectPolicy: true,
+      enforceRedirectPolicy: false,
     });
     expect(fail.ok).toBe(false);
     if (fail.ok) return;
     expect(fail.code).toBe("create_redirect_required");
   });
 
-  it("allows young entries without create_redirect", () => {
+  it("requires create_redirect even for young live entries", () => {
+    const fail = assertCreateRedirectIfRequired({
+      ageHours: 2,
+      createRedirect: false,
+      isLiveSlugChange: true,
+      enforceRedirectPolicy: false,
+    });
+    expect(fail.ok).toBe(false);
+    if (fail.ok) return;
+    expect(fail.code).toBe("create_redirect_required");
+  });
+
+  it("allows live rename when create_redirect is true", () => {
     expect(
       assertCreateRedirectIfRequired({
         ageHours: 2,
-        createRedirect: false,
+        createRedirect: true,
         isLiveSlugChange: true,
+        enforceRedirectPolicy: false,
+      }).ok,
+    ).toBe(true);
+  });
+
+  it("allows non-live slug changes without create_redirect", () => {
+    expect(
+      assertCreateRedirectIfRequired({
+        ageHours: 100,
+        createRedirect: false,
+        isLiveSlugChange: false,
         enforceRedirectPolicy: true,
       }).ok,
     ).toBe(true);
+  });
+});
+
+describe("validateLocaleUrlSlugFormat", () => {
+  it("rejects public slugs that contain draft", () => {
+    expect(validateLocaleUrlSlugFormat("what-is-stagehand-draft")).toMatch(/draft/i);
+    expect(validateLocaleUrlSlugFormat("draft-guide")).toMatch(/draft/i);
+  });
+
+  it("accepts normal slugs", () => {
+    expect(validateLocaleUrlSlugFormat("what-is-stagehand")).toBeNull();
   });
 });
 

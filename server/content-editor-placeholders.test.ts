@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  mergeMetaPreservingRedirects,
   restoreTemplatePlaceholders,
   restoreTemplateFieldValue,
   sanitizeClearedTemplatePaths,
   sanitizeUnboundTemplatePaths,
+  setValueAtPath,
 } from "./content-editor";
 
 const original = {
@@ -15,6 +17,31 @@ const original = {
   },
   badge: "static-badge",
 };
+
+describe("mergeMetaPreservingRedirects", () => {
+  it("keeps existing redirects when incoming meta omits them", () => {
+    expect(
+      mergeMetaPreservingRedirects(
+        { redirects: ["/en/old"], page_title: "A" },
+        { page_title: "B" },
+      ),
+    ).toEqual({ page_title: "B", redirects: ["/en/old"] });
+  });
+
+  it("uses explicit redirects when provided", () => {
+    expect(
+      mergeMetaPreservingRedirects({ redirects: ["/en/old"] }, { redirects: [], page_title: "B" }),
+    ).toEqual({ redirects: [], page_title: "B" });
+  });
+
+  it("setValueAtPath on meta preserves redirects", () => {
+    const doc: Record<string, unknown> = {
+      meta: { redirects: ["/en/old"], robots: "index" },
+    };
+    setValueAtPath(doc, "meta", { page_title: "New" });
+    expect(doc.meta).toEqual({ page_title: "New", redirects: ["/en/old"] });
+  });
+});
 
 describe("restoreTemplateFieldValue", () => {
   const expr = "{{ entry.title }}";

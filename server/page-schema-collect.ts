@@ -215,6 +215,13 @@ export async function collectStaticPageSchemas(
     const sections = pageData.sections as Array<Record<string, unknown>> | undefined;
     if (!Array.isArray(sections)) return emptyResult();
 
+    const { applyBlogBreadcrumbToSections } = await import("./blog-breadcrumb");
+    applyBlogBreadcrumbToSections(sections, {
+      contentType: route.contentType,
+      locale: route.locale,
+      category: pageData.category,
+    });
+
     const yamlUpdatedAt = resolveEntryUpdatedAt({
       contentType: route.contentType,
       slug: route.slug,

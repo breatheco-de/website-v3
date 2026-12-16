@@ -1,6 +1,7 @@
 /**
  * Internal-link gate: every internal link on a live page (or a page being published)
- * must resolve to a live page. Blocks only after the cleanup migration completed on the site.
+ * must resolve to a live same-locale page without going through a redirect.
+ * Blocks only after the cleanup migration completed on the site.
  */
 
 import fs from "fs";
@@ -14,10 +15,15 @@ import { child } from "./logger";
 import { isCompleted, ledgerDb } from "./data-migrations/ledger";
 import {
   BROKEN_INTERNAL_LINKS_CODE,
+  INTERNAL_LINK_CROSS_LOCALE_CODE,
   INTERNAL_LINK_MIGRATION_FILENAME,
+  INTERNAL_LINK_REDIRECTS_CODE,
   INTERNAL_LINK_WARNING_CODES,
   formatBrokenInternalLinksMessage,
+  formatCrossLocaleInternalLinksMessage,
+  formatRedirectingInternalLinksMessage,
   type BrokenInternalLink,
+  type CrossLocaleInternalLink,
   type InternalLinkWarning,
   type RedirectedInternalLink,
 } from "@shared/internalLinkGate";
@@ -31,12 +37,18 @@ export type InternalLinkEvaluation = {
   broken: BrokenInternalLink[];
   draftTargets: BrokenInternalLink[];
   redirected: RedirectedInternalLink[];
+  crossLocale: CrossLocaleInternalLink[];
 };
 
 export type InternalLinkGateFailure = {
-  code: typeof BROKEN_INTERNAL_LINKS_CODE;
+  code:
+    | typeof BROKEN_INTERNAL_LINKS_CODE
+    | typeof INTERNAL_LINK_REDIRECTS_CODE
+    | typeof INTERNAL_LINK_CROSS_LOCALE_CODE;
   message: string;
-  broken_internal_links: BrokenInternalLink[];
+  broken_internal_links?: BrokenInternalLink[];
+  redirected_internal_links?: RedirectedInternalLink[];
+  cross_locale_internal_links?: CrossLocaleInternalLink[];
 };
 
 export type InternalLinkGateResult = {
@@ -91,6 +103,11 @@ export function setInternalLinkGateEnforcementForTests(check: EnforcementCheck |
 function lastSegment(p: string): string {
   const parts = p.replace(/\/$/, "").split("/").filter(Boolean);
   return parts[parts.length - 1] ?? "";
+}
+
+function pathLocale(p: string): string | null {
+  const m = p.match(/^\/([a-z]{2}(?:-[a-z]{2})?)(?:\/|$)/i);
+  return m ? m[1]!.toLowerCase() : null;
 }
 
 function levenshtein(a: string, b: string): number {
@@ -148,7 +165,7 @@ function isDraftTarget(
   }
 }
 
-/** Resolve every internal link on the page: live, redirecting to live, draft-only, or broken. */
+/** Resolve every internal link on the page: live, redirecting to live, draft-only, cross-locale, or broken. */
 export function evaluateInternalLinks(opts: {
   pageData: Record<string, unknown>;
   locale: string;
@@ -157,18 +174,32 @@ export function evaluateInternalLinks(opts: {
 }): InternalLinkEvaluation {
   const ci = opts.ci ?? defaultContentIndex;
   const hits = extractInternalLinkHits(opts.pageData);
-  const result: InternalLinkEvaluation = { broken: [], draftTargets: [], redirected: [] };
+  const result: InternalLinkEvaluation = { broken: [], draftTargets: [], redirected: [], crossLocale: [] };
   if (hits.length === 0) return result;
 
+  const pageLocale = opts.locale.toLowerCase();
   const resolver = createPublicUrlResolver(ci);
   let liveUrls: Set<string> | null = null;
   const unresolved: InternalLinkHit[] = [];
 
   for (const hit of hits) {
+    if (LOCALE_HOME_RE.test(hit.path)) continue;
+
+    const linkLoc = pathLocale(hit.path);
+    if (linkLoc && linkLoc !== pageLocale) {
+      result.crossLocale.push({
+        link: hit.link,
+        field_path: hit.fieldPath,
+        ...(hit.component ? { component: hit.component } : {}),
+        link_locale: linkLoc,
+        page_locale: pageLocale,
+      });
+      continue;
+    }
+
     const test = resolver.test(hit.path, opts.locale);
     if (test.pageExists) continue;
     if (test.match && test.destinationExists && test.resolvedTo) {
-      if (LOCALE_HOME_RE.test(hit.path)) continue;
       result.redirected.push({
         link: hit.link,
         field_path: hit.fieldPath,
@@ -203,25 +234,31 @@ export function evaluateInternalLinks(opts: {
 }
 
 /**
- * Gate decision. Live saves and publish: broken links and draft-only targets block
- * (warn-only until the cleanup migration completed on the site). Draft saves only warn.
- * Links that redirect to a live page always pass with a warning.
+ * Gate decision. Live saves and publish: broken links, draft-only targets, redirecting
+ * links, and cross-locale links block (warn-only until the cleanup migration completed).
+ * Draft saves only warn.
  */
 export function runInternalLinkGate(opts: InternalLinkGateOptions): InternalLinkGateResult {
   const evaluation = evaluateInternalLinks(opts);
   const warnings: InternalLinkWarning[] = [];
 
+  const draftSave = opts.pageIsDraft && opts.intent === "save";
+
   if (evaluation.redirected.length > 0) {
     warnings.push({
       code: INTERNAL_LINK_WARNING_CODES.redirects,
-      message:
-        `${evaluation.redirected.length} internal link(s) go through a redirect. They work, but link to the final URL instead: ` +
-        evaluation.redirected.map((r) => `${r.link} → ${r.final_url}`).slice(0, 10).join("; "),
+      message: formatRedirectingInternalLinksMessage(evaluation.redirected),
       links: evaluation.redirected,
     });
   }
+  if (evaluation.crossLocale.length > 0) {
+    warnings.push({
+      code: INTERNAL_LINK_WARNING_CODES.crossLocale,
+      message: formatCrossLocaleInternalLinksMessage(evaluation.crossLocale),
+      links: evaluation.crossLocale,
+    });
+  }
 
-  const draftSave = opts.pageIsDraft && opts.intent === "save";
   if (draftSave) {
     if (evaluation.draftTargets.length > 0) {
       warnings.push({
@@ -242,20 +279,54 @@ export function runInternalLinkGate(opts: InternalLinkGateOptions): InternalLink
     return { failure: null, warnings };
   }
 
-  const blocking = [...evaluation.broken, ...evaluation.draftTargets];
-  if (blocking.length === 0) return { failure: null, warnings };
+  const brokenBlocking = [...evaluation.broken, ...evaluation.draftTargets];
+  const hasRedirects = evaluation.redirected.length > 0;
+  const hasCrossLocale = evaluation.crossLocale.length > 0;
+  const hasBroken = brokenBlocking.length > 0;
 
-  const message = formatBrokenInternalLinksMessage(blocking);
+  if (!hasBroken && !hasRedirects && !hasCrossLocale) {
+    return { failure: null, warnings };
+  }
+
+  const messages: string[] = [];
+  if (hasBroken) messages.push(formatBrokenInternalLinksMessage(brokenBlocking));
+  if (hasRedirects) messages.push(formatRedirectingInternalLinksMessage(evaluation.redirected));
+  if (hasCrossLocale) messages.push(formatCrossLocaleInternalLinksMessage(evaluation.crossLocale));
+  const message = messages.join(" ");
+
   if (!isInternalLinkGateEnforced(opts.contentRoot)) {
     warnings.push({
       code: INTERNAL_LINK_WARNING_CODES.notEnforced,
       message: `${message} Not blocking yet: the broken-link cleanup migration has not run on this site.`,
-      links: blocking,
+      links: [
+        ...brokenBlocking,
+        ...evaluation.redirected,
+        ...evaluation.crossLocale,
+      ],
     });
     return { failure: null, warnings };
   }
+
+  const code = hasBroken
+    ? BROKEN_INTERNAL_LINKS_CODE
+    : hasRedirects
+      ? INTERNAL_LINK_REDIRECTS_CODE
+      : INTERNAL_LINK_CROSS_LOCALE_CODE;
+
   return {
-    failure: { code: BROKEN_INTERNAL_LINKS_CODE, message, broken_internal_links: blocking },
-    warnings,
+    failure: {
+      code,
+      message,
+      ...(hasBroken ? { broken_internal_links: brokenBlocking } : {}),
+      ...(hasRedirects ? { redirected_internal_links: evaluation.redirected } : {}),
+      ...(hasCrossLocale ? { cross_locale_internal_links: evaluation.crossLocale } : {}),
+    },
+    // Redirect/cross-locale warnings already pushed above; drop them when blocking so
+    // callers do not see the same issue as both failure and warning.
+    warnings: warnings.filter(
+      (w) =>
+        w.code !== INTERNAL_LINK_WARNING_CODES.redirects &&
+        w.code !== INTERNAL_LINK_WARNING_CODES.crossLocale,
+    ),
   };
 }
