@@ -31,6 +31,7 @@
     "check:agent-skills": "tsx scripts/check-agent-skills.ts",
     "check:api-rate": "tsx scripts/check-api-rate-policy.ts",
     "check:section-spacing": "tsx scripts/section-spacing/check.ts",
+    "check:runtime-404-budget": "tsx scripts/ci/check-runtime-404-budget.ts",
     "content:pull": "tsx scripts/content-pull.ts",
     "cloud:content": "bash scripts/cloud-content-setup.sh",
     "fixtures:refresh-ci": "tsx scripts/refresh-ci-fixture.ts",
