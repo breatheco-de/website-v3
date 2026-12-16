@@ -9,6 +9,7 @@ import {
   shouldDenyUnscopedMutating,
   shouldStripUnscopedMutating,
 } from "./role-connector-guide.js";
+import { denySetupIncompleteMutate } from "./setup-gate.js";
 import { resolveSiteContext } from "./content.js";
 import { siteFailResult } from "./entry-helpers.js";
 import {
@@ -89,6 +90,9 @@ export function applyToolCatalogFilter(
           }
           const writeDenied = await denyMcpWriteDisabledMutate(name, token);
           if (writeDenied) return writeDenied;
+
+          const setupDenied = denySetupIncompleteMutate(name);
+          if (setupDenied) return setupDenied;
 
           let quotaSite: string | null = null;
           let preCheckUnits = 1;

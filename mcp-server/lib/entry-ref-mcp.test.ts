@@ -1,8 +1,27 @@
 import fs from "fs";
 import path from "path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+vi.mock("../../server/setup-status.js", () => ({
+  isSetupIncomplete: () => false,
+  getSetupStatus: () => ({
+    incomplete: false,
+    missing: [],
+    bootstrapOpen: false,
+    bootstrapSealed: true,
+    hasAdmin: true,
+    siteName: "test",
+    hostKey: "localhost",
+    hostConfirmed: true,
+    contentFolder: "site_test",
+    suggestedHost: "localhost",
+    marketplace: false,
+    previewHomePath: "/en",
+  }),
+}));
+
 import { setMcpSiteConfigsForTest } from "./content.js";
 import { setEntryRefLookupForTest, type EntryRefLookup } from "./entry-ref-mcp.js";
 import { applyToolCatalogFilter } from "./tool-catalog.js";

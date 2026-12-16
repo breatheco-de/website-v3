@@ -77,6 +77,38 @@ describe("mermaid fence options", () => {
   });
 });
 
+describe("youtube fences become click-to-play figures", () => {
+  it("replaces a ```youtube id with a facade figure and hqdefault img (no iframe)", async () => {
+    clearMarkdownEnhanceCache();
+    const md = "Intro\n\n```youtube\ndQw4w9WgXcQ\n```\n\nOutro";
+    const html = await enhanceMarkdownToHtml(md);
+    expect(html.startsWith(ARTICLE_HTML_MARKER)).toBe(true);
+    expect(html).toContain('data-article-youtube="dQw4w9WgXcQ"');
+    expect(html).toContain("img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toContain("language-youtube");
+  });
+
+  it("uses poster=https from the fence line", async () => {
+    clearMarkdownEnhanceCache();
+    const md =
+      "```youtube poster=https://cdn.example/custom.webp\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n```";
+    const html = await enhanceMarkdownToHtml(md);
+    expect(html).toContain('data-article-youtube="dQw4w9WgXcQ"');
+    expect(html).toContain('data-poster="https://cdn.example/custom.webp"');
+    expect(html).toContain('src="https://cdn.example/custom.webp"');
+    expect(html).not.toContain("hqdefault");
+  });
+
+  it("leaves an unparseable youtube fence as a code block", async () => {
+    clearMarkdownEnhanceCache();
+    const md = "```youtube\nnot a video\n```";
+    const html = await enhanceMarkdownToHtml(md);
+    expect(html).not.toContain("data-article-youtube");
+    expect(html).toContain("<pre");
+  });
+});
+
 describe("geekgeekchart sections get server-rendered html", () => {
   it("sets html to an inline svg for a geekchart section", async () => {
     const pageData = {

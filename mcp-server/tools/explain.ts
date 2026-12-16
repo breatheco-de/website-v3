@@ -301,6 +301,8 @@ export function resolveDynamicTags(content: string, contentPath: string): string
 
 
 import { buildBootstrapPayload } from "../lib/agent-changelog.js";
+import { setupStatusPayload } from "../lib/setup-gate.js";
+import { isSetupIncomplete } from "../../server/setup-status.js";
 
 // ─── Tool registration ────────────────────────────────────────────────────────
 
@@ -356,8 +358,25 @@ export function registerExplainTools(
       });
       const multiSiteNoBrand =
         payload.skill.branding.mode === "generic" && hasMultipleSites();
+      const setup = setupStatusPayload();
+      const setupIncomplete = isSetupIncomplete();
       const next_actions = [
-        ...(teach.primary_blocker === "role_connector_required"
+        ...(setupIncomplete
+          ? [
+              {
+                tool: "apply_site_setup",
+                reason:
+                  "Ask the human for missing setup fields (never invent a domain), then apply. Content mutates are blocked until setup is complete.",
+                priority: "required" as const,
+                args_hint: {
+                  siteName: setup.siteName || "<ask human>",
+                  hostKey: setup.hostKey || setup.suggestedHost || "localhost",
+                  confirmHost: true,
+                },
+              },
+            ]
+          : []),
+        ...(teach.primary_blocker === "role_connector_required" || setupIncomplete
           ? []
           : [
               {
@@ -379,6 +398,14 @@ export function registerExplainTools(
           : []),
       ];
       const warnings = [
+        ...(setupIncomplete
+          ? [
+              {
+                code: "site_setup_incomplete",
+                message: `Mandatory setup missing: ${setup.missing.join(", ")}. Ask the human; localhost/IP is a valid host. Do not invent a public domain.`,
+              },
+            ]
+          : []),
         ...(multiSiteNoBrand
           ? [
               {
@@ -409,17 +436,24 @@ export function registerExplainTools(
       const session_guidance = [
         ...payload.session_guidance,
         ...teach.session_guidance_extra,
+        ...(setupIncomplete
+          ? [
+              "Install setup is incomplete — ask the human for site name / host (localhost OK); call apply_site_setup; do not invent domains; content mutates are blocked until mandatory fields are done.",
+            ]
+          : []),
       ];
       return ok(
         {
           ...payload,
+          setup,
           session_guidance,
           primary_blocker: teach.primary_blocker,
           production_unscoped: teach.production_unscoped,
           ...(teach.connector_guide ? { connector_guide: teach.connector_guide } : {}),
           ...(teach.mcp_write_guide ? { mcp_write_guide: teach.mcp_write_guide } : {}),
-          message:
-            teach.primary_blocker === "role_connector_required"
+          message: setupIncomplete
+            ? "Bootstrapped but site setup is incomplete. Ask the human for missing fields, then apply_site_setup. Do not invent a public domain."
+            : teach.primary_blocker === "role_connector_required"
               ? "Bootstrapped on production plain /mcp (read-only for writes). See connector_guide — reconnect with role URLs before mutates."
               : teach.mcp_write_guide
                 ? "Bootstrapped. MCP write is off for this user — see mcp_write_guide.course_of_action. Keep skill.content as standing conventions."

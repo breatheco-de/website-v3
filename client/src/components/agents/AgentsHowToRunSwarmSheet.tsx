@@ -147,7 +147,12 @@ export function AgentsHowToRunSwarmSheet() {
     enabled: open,
   });
 
-  const { data: webhooksSummary } = useQuery<{
+  const {
+    data: webhooksSummary,
+    isLoading: webhooksLoading,
+    isFetching: webhooksFetching,
+    isError: webhooksError,
+  } = useQuery<{
     config?: {
       subscriptions?: Partial<
         Record<string, Array<{ id: string; enabled: boolean; url?: string }>>
@@ -160,13 +165,20 @@ export function AgentsHowToRunSwarmSheet() {
       if (!res.ok) throw new Error("Failed to load event webhooks");
       return res.json();
     },
-    staleTime: 30_000,
+    staleTime: 15_000,
   });
 
   const pinChangeHookRegistered = useMemo(() => {
     const hooks = webhooksSummary?.config?.subscriptions?.agent_skill_pins_changed ?? [];
     return hooks.some((h) => isSwarmWebhookHookId(h.id) && h.enabled && Boolean(h.url?.trim()));
   }, [webhooksSummary]);
+
+  const broadcastCheckingSubs =
+    broadcastConfirmOpen &&
+    (webhooksLoading || webhooksFetching) &&
+    webhooksSummary == null &&
+    !webhooksError;
+  const broadcastBlocked = broadcastConfirmOpen && (webhooksError || !pinChangeHookRegistered);
 
   const baseUrl = useMemo(
     () =>
@@ -201,19 +213,28 @@ export function AgentsHowToRunSwarmSheet() {
       setBroadcastConfirmOpen(false);
       toast({
         title: "Skills broadcast",
-        description: pinChangeHookRegistered
-          ? `Emitted ${body.type}. The chief should wake and refresh ready skill pins.`
-          : `Emitted ${body.type}, but Skill updates are not set up yet — the chief may not be listening.`,
+        description: `Emitted ${body.type}. The chief should wake and refresh ready skill pins.`,
       });
     },
     onError: (err: Error) => {
+      const msg = err.message;
+      if (msg.includes("no_webhook_subscription")) {
+        void queryClient.invalidateQueries({ queryKey: ["/api/admin/event-webhooks"] });
+        setBroadcastConfirmOpen(true);
+        return;
+      }
       toast({
         title: "Broadcast failed",
-        description: err.message,
+        description: msg,
         variant: "destructive",
       });
     },
   });
+
+  const openBroadcastDialog = () => {
+    setBroadcastConfirmOpen(true);
+    void queryClient.invalidateQueries({ queryKey: ["/api/admin/event-webhooks"] });
+  };
 
   const chiefOrders =
     baseUrl && skillsReadToken ? buildChiefOrders(baseUrl, skillsReadToken) : null;
@@ -318,7 +339,7 @@ export function AgentsHowToRunSwarmSheet() {
           size="sm"
           className="h-9 gap-1.5"
           disabled={notifyPinsMutation.isPending}
-          onClick={() => setBroadcastConfirmOpen(true)}
+          onClick={openBroadcastDialog}
           title="After deploying new skill versions, tell the chief to re-pull ready pins. Does not change live site content."
           data-testid="button-broadcast-skills"
         >
@@ -507,6 +528,8 @@ export function AgentsHowToRunSwarmSheet() {
                 <p>
                   You do not create wake-ups by hand. After a successful install, the{" "}
                   <strong className="text-foreground">Skill updates</strong> badge should turn green.
+                  Broadcast stays blocked until that badge is on — nothing is sent if the chief is
+                  not listening.
                 </p>
                 <p>
                   Redeploying the site ships new skill versions, but the chief does not wake
@@ -647,45 +670,104 @@ export function AgentsHowToRunSwarmSheet() {
 
     <Dialog open={broadcastConfirmOpen} onOpenChange={setBroadcastConfirmOpen}>
       <DialogContent className="max-w-md" data-testid="dialog-broadcast-skills">
-        <DialogHeader>
-          <DialogTitle>Broadcast skills?</DialogTitle>
-          <DialogDescription className="text-left space-y-2">
-            <span className="block">
-              Confirming wakes the chief of staff (and any bots listening for skill updates) so they
-              re-pull <em>ready</em> skill pins after a deploy.
-            </span>
-            <span className="block">
-              This does not change live site content, publish pages, or install draft skills.
-              {pinChangeHookRegistered
-                ? null
-                : " Skill updates are not set up yet — the chief may not be listening."}
-            </span>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={notifyPinsMutation.isPending}
-            onClick={() => setBroadcastConfirmOpen(false)}
-            data-testid="button-broadcast-skills-cancel"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={notifyPinsMutation.isPending}
-            onClick={() => notifyPinsMutation.mutate()}
-            data-testid="button-broadcast-skills-confirm"
-          >
-            {notifyPinsMutation.isPending ? (
-              <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <IconBell className="h-3.5 w-3.5" />
-            )}
-            Broadcast skills
-          </Button>
-        </DialogFooter>
+        {broadcastCheckingSubs ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Broadcast skills</DialogTitle>
+              <DialogDescription className="text-left">
+                Checking whether the chief is listening for skill updates…
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBroadcastConfirmOpen(false)}
+                data-testid="button-broadcast-skills-cancel"
+              >
+                Cancel
+              </Button>
+            </DialogFooter>
+          </>
+        ) : broadcastBlocked ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Cannot broadcast yet</DialogTitle>
+              <DialogDescription className="text-left space-y-2">
+                <span className="block">
+                  Skill updates are not set up — the chief of staff is not listening for skill
+                  changes yet. Broadcast skills needs that wake-up before anything is sent.
+                </span>
+                <span className="block">
+                  Open How to run the swarm and finish install (paste standing orders, then{" "}
+                  <code className="font-mono bg-muted px-1 rounded text-xs">install the swarm</code>
+                  ). The chief turns Skill updates on during install. Do not create webhooks by
+                  hand. Nothing was sent.
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBroadcastConfirmOpen(false)}
+                data-testid="button-dismiss-broadcast-skills-no-webhook"
+              >
+                Not now
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setBroadcastConfirmOpen(false);
+                  openHowToSheet();
+                }}
+                data-testid="button-configure-broadcast-skills-howto"
+              >
+                <IconBook className="h-3.5 w-3.5" />
+                How to run the swarm
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Broadcast skills?</DialogTitle>
+              <DialogDescription className="text-left space-y-2">
+                <span className="block">
+                  Confirming wakes the chief of staff (and any bots listening for skill updates) so
+                  they re-pull <em>ready</em> skill pins after a deploy.
+                </span>
+                <span className="block">
+                  This does not change live site content, publish pages, or install draft skills.
+                </span>
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={notifyPinsMutation.isPending}
+                onClick={() => setBroadcastConfirmOpen(false)}
+                data-testid="button-broadcast-skills-cancel"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={notifyPinsMutation.isPending}
+                onClick={() => notifyPinsMutation.mutate()}
+                data-testid="button-broadcast-skills-confirm"
+              >
+                {notifyPinsMutation.isPending ? (
+                  <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <IconBell className="h-3.5 w-3.5" />
+                )}
+                Broadcast skills
+              </Button>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
     </>

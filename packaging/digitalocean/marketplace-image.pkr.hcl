@@ -24,8 +24,8 @@ variable "region" {
 
 variable "size" {
   type    = string
-  # Smallest suitable size so all Droplet plans remain available for the 1-Click.
-  default = "s-1vcpu-1gb"
+  # Builder only (snapshot still boots on smaller plans). 1GB OOMs on npm ci + build.
+  default = "s-4vcpu-8gb"
 }
 
 variable "release_tarball" {
@@ -59,7 +59,7 @@ build {
   # SCP needs destination dirs to exist before uploading a directory tree.
   provisioner "shell" {
     inline = [
-      "mkdir -p /opt/caxton-bundle /tmp/caxton-starter",
+      "mkdir -p /opt/caxton-bundle",
     ]
   }
 
@@ -76,11 +76,6 @@ build {
   provisioner "file" {
     source      = "files/opt/caxton/"
     destination = "/opt/caxton-bundle/"
-  }
-
-  provisioner "file" {
-    source      = "starter/"
-    destination = "/tmp/caxton-starter/"
   }
 
   provisioner "file" {

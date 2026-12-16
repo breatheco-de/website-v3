@@ -45,6 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { apiFetch } from "@/lib/queryClient";
 import {
   Collapsible,
   CollapsibleContent,
@@ -512,7 +513,8 @@ function SkillPreviewDialog({
   const { data, isLoading, error } = useQuery<{ markdown: string } | string>({
     queryKey: ["/api/agent-skills", type, skillId, version, "SKILL.md"],
     queryFn: async () => {
-      const res = await fetch(
+      // Production requireStaffSession reads Authorization/X-Debug-Token — cookies alone are not enough.
+      const res = await apiFetch(
         `/api/agent-skills/${encodeURIComponent(type)}/${encodeURIComponent(skillId)}/${encodeURIComponent(version)}/SKILL.md`,
         { credentials: "include" },
       );

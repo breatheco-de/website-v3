@@ -10,6 +10,25 @@ vi.mock("./oauth.js", () => ({
   getTokenClientName: () => "Cursor",
 }));
 
+/** Catalog wrap also runs setup gate; treat install as complete for these trajectories. */
+vi.mock("../../server/setup-status.js", () => ({
+  isSetupIncomplete: () => false,
+  getSetupStatus: () => ({
+    incomplete: false,
+    missing: [],
+    bootstrapOpen: false,
+    bootstrapSealed: true,
+    hasAdmin: true,
+    siteName: "traj",
+    hostKey: "traj.test",
+    hostConfirmed: true,
+    contentFolder: "site_traj",
+    suggestedHost: "localhost",
+    marketplace: false,
+    previewHomePath: "/en",
+  }),
+}));
+
 import { runInMcpSession } from "./auth.js";
 import { assertAgenticContentWriteAllowed } from "./agentic-write-gate.js";
 import { setMcpSiteConfigsForTest } from "./content.js";

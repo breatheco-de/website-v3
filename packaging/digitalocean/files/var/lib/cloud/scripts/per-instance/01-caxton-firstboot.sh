@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs once per Droplet created from this image. Generates secrets; enables Caxton.
+# Runs once per Droplet created from this image. Generates secrets; provisional site; enables Caxton.
 set -euo pipefail
 
 CAXTON_HOME=/opt/caxton
@@ -42,16 +42,88 @@ EOF
 chmod 600 "${ENV_FILE}"
 
 mkdir -p "${CAXTON_HOME}/data" "${CAXTON_HOME}/.local" "${CAXTON_HOME}/.cache"
-# Ensure current symlink exists (atomic Packer layout)
 if [[ ! -e "${CAXTON_HOME}/current" ]]; then
   echo "[caxton-firstboot] WARNING: ${CAXTON_HOME}/current missing — flat install; in-app Update disabled"
+fi
+
+# Provisional sites.yml + empty scaffold (WordPress-style; wizard finishes mandatory fields)
+if [[ -d "${CAXTON_HOME}/current" ]]; then
+  export WEBLIFY_PROJECT_ROOT="${CAXTON_HOME}"
+  export WEBLIFY_PACKAGE_ROOT="${CAXTON_HOME}/current"
+  # Load nvm-less node from PATH (NodeSource install)
+  if [[ -x "${CAXTON_HOME}/current/node_modules/.bin/tsx" ]]; then
+    (
+      cd "${CAXTON_HOME}/current"
+      env WEBLIFY_PROJECT_ROOT="${CAXTON_HOME}" \
+        ./node_modules/.bin/tsx scripts/ensure-provisional-site.ts "${PUBLIC_IP:-127.0.0.1}" \
+        || node --import tsx scripts/ensure-provisional-site.ts "${PUBLIC_IP:-127.0.0.1}" \
+        || true
+    )
+  fi
+  if [[ ! -f "${CAXTON_HOME}/sites.yml" ]]; then
+    # Bash fallback if tsx unavailable
+    mkdir -p "${CAXTON_HOME}/site_default/pages/home" "${CAXTON_HOME}/site_default/menus" "${CAXTON_HOME}/site_default/images"
+    cat > "${CAXTON_HOME}/sites.yml" <<YML
+# Provisional — finish setup in the browser (or CLI / MCP)
+"${PUBLIC_IP:-127.0.0.1}":
+  content_folder: site_default
+YML
+    cat > "${CAXTON_HOME}/site_default/settings.yml" <<'YML'
+i18n:
+  defaultLocale: en
+  locales:
+    - en
+home_page:
+  type: page
+  slug: home
+YML
+    cat > "${CAXTON_HOME}/site_default/content-types.yml" <<'YML'
+page:
+  directory: pages
+  field_mapping:
+    title: title
+    _slug: slug
+    _locale: locale
+  url_pattern:
+    en: /en/:slug
+YML
+    echo '{"images":[],"presets":[]}' > "${CAXTON_HOME}/site_default/image-registry.json"
+    printf 'redirects: []\n' > "${CAXTON_HOME}/site_default/custom-redirects.yml"
+    cat > "${CAXTON_HOME}/site_default/variables.yml" <<'YML'
+brand.title:
+  default: "My site"
+brand.logo:
+  default: ""
+brand.logo_dark:
+  default: ""
+YML
+    touch "${CAXTON_HOME}/site_default/images/.gitkeep"
+    cat > "${CAXTON_HOME}/site_default/pages/home/_common.yml" <<'YML'
+slug: home
+title: "Welcome"
+published_at: "2020-01-01T00:00:00.000Z"
+YML
+    cat > "${CAXTON_HOME}/site_default/pages/home/en.yml" <<'YML'
+slug: home
+meta:
+  page_title: "Welcome"
+  description: "Home page for your new Caxton site."
+  redirects:
+    - /en/home
+sections:
+  - type: hero
+    version: "1.0"
+    variant: singleColumn
+    title: "Welcome to your site"
+    subtitle: "Open staff tools to edit this page. Visitors only see what you publish here."
+YML
+  fi
 fi
 
 systemctl daemon-reload
 systemctl enable caxton.service
 systemctl restart caxton.service || systemctl start caxton.service
 
-# Wait briefly for health (best-effort)
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   if curl -fsS --max-time 2 http://127.0.0.1:5000/health >/dev/null 2>&1; then
     break
@@ -61,4 +133,4 @@ done
 
 mkdir -p "$(dirname "${MARKER}")"
 touch "${MARKER}"
-echo "[caxton-firstboot] SITE_URL=${SITE_URL} — open in a browser and become the first admin"
+echo "[caxton-firstboot] SITE_URL=${SITE_URL} — open in a browser to finish setup (admin + site name)"

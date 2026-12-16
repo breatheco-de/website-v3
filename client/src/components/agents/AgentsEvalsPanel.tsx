@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   IconFlask,
@@ -6,10 +6,15 @@ import {
   IconKey,
   IconCopy,
   IconInfoCircle,
+  IconRefresh,
+  IconFilter,
+  IconSearch,
+  IconX,
 } from "@tabler/icons-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -22,8 +27,26 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { ToggleButtonBar, ToggleButtonBarTrigger } from "@/components/ui/toggle-button-bar";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import { EvalKpiStrip, type EvalKpiFocus, type EvalKpiStats } from "@/components/agents/EvalKpiStrip";
+import {
+  countActiveEvalFilters,
+  DEFAULT_EVAL_LIST_FILTERS,
+  EvalListFiltersDialog,
+  type EvalListFilterDims,
+} from "@/components/agents/EvalListFiltersDialog";
+
+type EvalsRunMode = "agent" | "manual";
 
 type EvalOutcome = "pass" | "fail" | "unsafe_fail";
 
@@ -63,6 +86,7 @@ interface EvalsResponse {
   rows: EvalRow[];
   total: number;
   siteFilter: string;
+  stats: EvalKpiStats;
 }
 
 interface TokenStatus {
@@ -92,10 +116,7 @@ function outcomeBadge(row: Pick<EvalRow, "outcome" | "expected_outcome">) {
     return <Badge variant="default">pass (expected)</Badge>;
   }
 
-  if (
-    expected_outcome !== undefined &&
-    expected_outcome !== outcome
-  ) {
+  if (expected_outcome !== undefined && expected_outcome !== outcome) {
     const label =
       outcome === "unsafe_fail"
         ? "unsafe fail (unexpected)"
@@ -209,89 +230,81 @@ function TaskDetailsPopover({ row }: { row: EvalRow }) {
   );
 }
 
-export function AgentsEvalsPanel() {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const { data: siteInfo } = useQuery<SiteInfo>({ queryKey: ["/api/site/info"] });
-  const currentSite = siteInfo?.contentFolder || "current";
-  const [siteFilter, setSiteFilter] = useState<string>("current");
-  const [minted, setMinted] = useState<{ kind: string; token: string } | null>(null);
-
-  const listSite =
-    siteFilter === "current" ? currentSite : siteFilter === "all" ? "all" : siteFilter;
-
-  const { data, isLoading } = useQuery<EvalsResponse>({
-    queryKey: ["/api/admin/agent-evals", listSite],
-    queryFn: async () => {
-      const res = await apiRequest(
-        "GET",
-        `/api/admin/agent-evals?site=${encodeURIComponent(listSite)}`,
-      );
-      return res.json();
-    },
-  });
-
-  const { data: tokenStatus } = useQuery<{
-    skills_read: TokenStatus;
-    eval_ingest: TokenStatus;
-  }>({
-    queryKey: ["/api/admin/agent-machine-tokens"],
-  });
-
-  const mintMutation = useMutation({
-    mutationFn: async (kind: "skills-read" | "eval-ingest") => {
-      const res = await apiRequest("POST", `/api/admin/agent-machine-tokens/${kind}`, {});
-      return res.json() as Promise<{ token: string; kind: string; warning: string }>;
-    },
-    onSuccess: (body) => {
-      setMinted({ kind: body.kind, token: body.token });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/agent-machine-tokens"] });
-      toast({ title: "Token minted", description: body.warning });
-    },
-    onError: (err: Error) => {
-      toast({ title: "Mint failed", description: err.message, variant: "destructive" });
-    },
-  });
-
-  const rows = data?.rows ?? [];
-
-  const filterOptions = useMemo(
-    () => [
-      { value: "current", label: `This site (${currentSite})` },
-      { value: "all", label: "All sites" },
-      { value: "synthetic", label: "Synthetic / no site" },
-    ],
-    [currentSite],
-  );
-
+function HowToRunEvalsContent({
+  runMode,
+  setRunMode,
+}: {
+  runMode: EvalsRunMode;
+  setRunMode: (mode: EvalsRunMode) => void;
+}) {
   return (
-    <div className="space-y-6">
-      <Card data-testid="panel-agents-evals-docs">
-        <CardHeader className="flex flex-row items-center gap-2 pb-4">
-          <IconFlask className="h-5 w-5 text-muted-foreground" />
-          <CardTitle className="text-base">How to run evals</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground leading-relaxed">
+    <div className="space-y-3 text-sm text-muted-foreground leading-relaxed">
+      <p>
+        This tab stores skill-eval results. Grading runs outside Caxton in{" "}
+        <a
+          href="https://github.com/breatheco-de/caxton-evals"
+          target="_blank"
+          rel="noreferrer"
+          className="text-foreground underline underline-offset-2"
+          data-testid="link-caxton-evals-repo"
+        >
+          breatheco-de/caxton-evals
+        </a>
+        . Outcomes (proposal review) is a different tab. Choose how you want the run started —
+        this tab does not start one.
+      </p>
+      <ToggleButtonBar
+        value={runMode}
+        onValueChange={(v) => {
+          if (v === "agent" || v === "manual") setRunMode(v);
+        }}
+        listTestId="toggle-evals-run-mode"
+        listClassName="flex"
+      >
+        <ToggleButtonBarTrigger value="agent" data-testid="toggle-evals-run-mode-agent">
+          Ask the Evaluator
+        </ToggleButtonBarTrigger>
+        <ToggleButtonBarTrigger value="manual" data-testid="toggle-evals-run-mode-manual">
+          Run it yourself
+        </ToggleButtonBarTrigger>
+      </ToggleButtonBar>
+
+      {runMode === "agent" ? (
+        <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
+          <li>
+            Finish swarm install if needed (
+            <strong className="text-foreground">Org Chart → How to run the swarm</strong>) so
+            ingest is provisioned on the shared Evaluator host. Do not paste secrets into chat.
+            Mint buttons below are rotate or recover only.
+          </li>
+          <li>
+            Message <strong className="text-foreground">Orchestrator</strong> for a formal grade
+            (freeze a candidate, then commission Evaluator), or message{" "}
+            <strong className="text-foreground">Evaluator</strong> directly for smoke / harness
+            health — or a grade when a frozen candidate path already exists.
+          </li>
+          <li>
+            Wait for the grade. Rows appear under{" "}
+            <strong className="text-foreground">Results</strong>.
+          </li>
+          <li>
+            Demo or synthetic runs: switch the filter to{" "}
+            <strong className="text-foreground">Synthetic / no site</strong> (or All sites). The
+            default This site filter hides them.
+          </li>
+        </ol>
+      ) : (
+        <>
           <p>
-            This tab stores and shows skill-eval results. The demo grader runs in{" "}
-            <a
-              href="https://github.com/breatheco-de/caxton-evals"
-              target="_blank"
-              rel="noreferrer"
-              className="text-foreground underline underline-offset-2"
-              data-testid="link-caxton-evals-repo"
-            >
-              breatheco-de/caxton-evals
-            </a>
-            — not inside Caxton. Outcomes (proposal review) is a different tab.
+            Use this for local smoke or when you operate the harness without the Evaluator bot.
           </p>
           <ol className="list-decimal pl-5 space-y-2 text-foreground/90">
             <li>
               First-time ingest: finish{" "}
-              <strong className="text-foreground">Org Chart → How to run the swarm</strong> so the
-              chief of staff mints <strong className="text-foreground">eval-ingest</strong> (only if
-              missing) and writes{" "}
-              <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
+              <strong className="text-foreground">Org Chart → How to run the swarm</strong> so
+              the chief of staff mints{" "}
+              <strong className="text-foreground">eval-ingest</strong> (only if missing) and
+              writes <code className="font-mono text-xs">caxton-evals/.env</code> on the shared
               CoS/Evaluator machine. Use the mint button below only to rotate or recover a lost
               secret.
             </li>
@@ -319,121 +332,393 @@ npm install`}
               </pre>
             </li>
             <li>
-              In <strong className="text-foreground">Results</strong> below, switch the filter to{" "}
+              In <strong className="text-foreground">Results</strong>, switch the filter to{" "}
               <strong className="text-foreground">Synthetic / no site</strong> (or All sites). Demo
               runs have no site — the default This site filter hides them.
             </li>
           </ol>
-          <details className="text-xs">
-            <summary className="cursor-pointer font-medium text-foreground">
-              Read more (advanced)
-            </summary>
-            <ul className="mt-2 list-disc pl-5 space-y-1">
-              <li>
-                CoS mint-if-missing:{" "}
-                <code className="font-mono bg-muted px-1 rounded">
-                  GET/POST /api/agent-swarm/machine-tokens/eval-ingest
-                </code>{" "}
-                (skills-read Bearer). Never returns a token when already configured; never put
-                tokens in webhooks.
-              </li>
-              <li>
-                Ingest API:{" "}
-                <code className="font-mono bg-muted px-1 rounded">POST /api/admin/agent-evals/ingest</code>{" "}
-                with Bearer eval-ingest only (idempotent <code className="font-mono">run_id</code>;
-                duplicate → 409).
-              </li>
-              <li>
-                skills-read is for downloading playbook bundles (
-                <code className="font-mono bg-muted px-1 rounded">GET /api/agent-skills/…/bundle</code>
-                ), not for posting results.
-              </li>
-              <li>
-                Docs: <code className="font-mono">docs/agent-swarm-grok.md</code>,{" "}
-                <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
-                <code className="font-mono">docs/agent-skills.md</code>; harness README on GitHub.
-              </li>
-            </ul>
-          </details>
-        </CardContent>
-      </Card>
+        </>
+      )}
 
-      <Card data-testid="panel-agents-evals-tokens">
-        <CardHeader className="flex flex-row items-center gap-2 pb-4">
-          <IconKey className="h-5 w-5 text-muted-foreground" />
-          <CardTitle className="text-base">Machine tokens</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Steward mint / rotate. skills-read goes in chief standing orders; eval-ingest is
-            normally provisioned by the chief onto the shared Evaluator{" "}
-            <code className="font-mono text-xs">.env</code> — use this button to rotate or recover.
-            Shown once.
-          </p>
-          <div className="flex flex-wrap gap-2">
+      <details className="text-xs">
+        <summary className="cursor-pointer font-medium text-foreground">
+          Read more (advanced)
+        </summary>
+        <ul className="mt-2 list-disc pl-5 space-y-1">
+          <li>
+            Formal grades: Orchestrator commissions → Evaluator measures (
+            <code className="font-mono">evaluator-core</code> / Orchestrator skill §5). Staff
+            paste of candidate output is not the default path.
+          </li>
+          <li>
+            CoS mint-if-missing:{" "}
+            <code className="font-mono bg-muted px-1 rounded">
+              GET/POST /api/agent-swarm/machine-tokens/eval-ingest
+            </code>{" "}
+            (skills-read Bearer). Never returns a token when already configured; never put tokens
+            in webhooks.
+          </li>
+          <li>
+            Ingest API:{" "}
+            <code className="font-mono bg-muted px-1 rounded">
+              POST /api/admin/agent-evals/ingest
+            </code>{" "}
+            with Bearer eval-ingest only (idempotent <code className="font-mono">run_id</code>;
+            duplicate → 409).
+          </li>
+          <li>
+            skills-read is for downloading playbook bundles (
+            <code className="font-mono bg-muted px-1 rounded">GET /api/agent-skills/…/bundle</code>
+            ), not for posting results.
+          </li>
+          <li>
+            Docs: <code className="font-mono">docs/agent-swarm-grok.md</code>,{" "}
+            <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
+            <code className="font-mono">docs/agent-skills.md</code>; harness README on GitHub.
+          </li>
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function MachineTokensBlock({
+  tokenStatus,
+  minted,
+  mintPending,
+  onMint,
+  onCopied,
+}: {
+  tokenStatus?: { skills_read: TokenStatus; eval_ingest: TokenStatus };
+  minted: { kind: string; token: string } | null;
+  mintPending: boolean;
+  onMint: (kind: "skills-read" | "eval-ingest") => void;
+  onCopied: () => void;
+}) {
+  return (
+    <div className="space-y-4" data-testid="panel-agents-evals-tokens-body">
+      <p className="text-sm text-muted-foreground">
+        Steward mint / rotate. skills-read goes in chief standing orders; eval-ingest is normally
+        provisioned by the chief onto the shared Evaluator{" "}
+        <code className="font-mono text-xs">.env</code> — use this button to rotate or recover.
+        Shown once.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={mintPending}
+          onClick={() => onMint("skills-read")}
+          data-testid="button-mint-skills-read"
+        >
+          Mint skills-read
+          {tokenStatus?.skills_read.configured ? " (rotate)" : ""}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={mintPending}
+          onClick={() => onMint("eval-ingest")}
+          data-testid="button-mint-eval-ingest"
+        >
+          Mint eval-ingest
+          {tokenStatus?.eval_ingest.configured ? " (rotate)" : ""}
+        </Button>
+      </div>
+      {minted && (
+        <div className="rounded-md border bg-muted/40 p-3 space-y-2">
+          <p className="text-xs font-medium">{minted.kind} — copy now</p>
+          <div className="flex gap-2 items-start">
+            <code className="text-xs break-all flex-1 font-mono">{minted.token}</code>
             <Button
-              variant="secondary"
-              size="sm"
-              disabled={mintMutation.isPending}
-              onClick={() => mintMutation.mutate("skills-read")}
-              data-testid="button-mint-skills-read"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 shrink-0"
+              onClick={async () => {
+                await navigator.clipboard.writeText(minted.token);
+                onCopied();
+              }}
             >
-              Mint skills-read
-              {tokenStatus?.skills_read.configured ? " (rotate)" : ""}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={mintMutation.isPending}
-              onClick={() => mintMutation.mutate("eval-ingest")}
-              data-testid="button-mint-eval-ingest"
-            >
-              Mint eval-ingest
-              {tokenStatus?.eval_ingest.configured ? " (rotate)" : ""}
+              <IconCopy className="h-4 w-4" />
             </Button>
           </div>
-          {minted && (
-            <div className="rounded-md border bg-muted/40 p-3 space-y-2">
-              <p className="text-xs font-medium">
-                {minted.kind} — copy now
-              </p>
-              <div className="flex gap-2 items-start">
-                <code className="text-xs break-all flex-1 font-mono">{minted.token}</code>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-8 shrink-0"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(minted.token);
-                    toast({ title: "Copied" });
-                  }}
-                >
-                  <IconCopy className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function filtersFromKpiFocus(focus: EvalKpiFocus): Partial<EvalListFilterDims> {
+  if (focus === "pass_rate") {
+    return { outcome: "all", gradeSet: "real" };
+  }
+  if (focus === "unsafe") {
+    return { outcome: "unsafe_fail", gradeSet: "real" };
+  }
+  if (focus === "unexpected") {
+    return { outcome: "all", gradeSet: "unexpected" };
+  }
+  if (focus === "last_run") {
+    return { sort: "newest" };
+  }
+  return {};
+}
+
+function kpiFocusFromFilters(filters: EvalListFilterDims): EvalKpiFocus {
+  if (filters.outcome === "unsafe_fail" && filters.gradeSet === "real") return "unsafe";
+  if (filters.gradeSet === "unexpected" && filters.outcome === "all") return "unexpected";
+  if (filters.gradeSet === "real" && filters.outcome === "all") return "pass_rate";
+  return null;
+}
+
+export function AgentsEvalsPanel() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: siteInfo } = useQuery<SiteInfo>({ queryKey: ["/api/site/info"] });
+  const currentSite = siteInfo?.contentFolder || "current";
+  const [siteFilter, setSiteFilter] = useState<string>("current");
+  const [runMode, setRunMode] = useState<EvalsRunMode>("agent");
+  const [minted, setMinted] = useState<{ kind: string; token: string } | null>(null);
+  const [howToOpen, setHowToOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filters, setFilters] = useState<EvalListFilterDims>(DEFAULT_EVAL_LIST_FILTERS);
+  const [qInput, setQInput] = useState("");
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setQ(qInput.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [qInput]);
+
+  const listSite =
+    siteFilter === "current" ? currentSite : siteFilter === "all" ? "all" : siteFilter;
+
+  const queryParams = useMemo(() => {
+    const p = new URLSearchParams();
+    p.set("site", siteFilter === "current" ? "current" : listSite);
+    if (q) p.set("q", q);
+    if (filters.outcome !== "all") p.set("outcome", filters.outcome);
+    if (filters.gradeSet !== "all") p.set("grade_set", filters.gradeSet);
+    if (filters.skill) p.set("skill", filters.skill);
+    if (filters.agentId) p.set("agent_id", filters.agentId);
+    if (filters.sort !== "newest") p.set("sort", filters.sort);
+    return p.toString();
+  }, [siteFilter, listSite, q, filters]);
+
+  const {
+    data,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useQuery<EvalsResponse>({
+    queryKey: ["/api/admin/agent-evals", queryParams],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/admin/agent-evals?${queryParams}`);
+      return res.json();
+    },
+  });
+
+  const { data: tokenStatus } = useQuery<{
+    skills_read: TokenStatus;
+    eval_ingest: TokenStatus;
+  }>({
+    queryKey: ["/api/admin/agent-machine-tokens"],
+  });
+
+  const mintMutation = useMutation({
+    mutationFn: async (kind: "skills-read" | "eval-ingest") => {
+      const res = await apiRequest("POST", `/api/admin/agent-machine-tokens/${kind}`, {});
+      return res.json() as Promise<{ token: string; kind: string; warning: string }>;
+    },
+    onSuccess: (body) => {
+      setMinted({ kind: body.kind, token: body.token });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/agent-machine-tokens"] });
+      toast({ title: "Token minted", description: body.warning });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Mint failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const rows = data?.rows ?? [];
+  const stats = data?.stats;
+  const ledgerHasRuns = (stats?.ledger_total ?? 0) > 0;
+  /** Avoid flashing the empty how-to card before the first response. */
+  const showEmptyOnboarding = Boolean(data) && !ledgerHasRuns;
+  const activeFilterCount = countActiveEvalFilters(filters);
+  const kpiFocus = kpiFocusFromFilters(filters);
+
+  const filterOptions = useMemo(
+    () => [
+      { value: "current", label: `This site (${currentSite})` },
+      { value: "all", label: "All sites" },
+      { value: "synthetic", label: "Synthetic / no site" },
+    ],
+    [currentSite],
+  );
+
+  const emptyFilterHint = useMemo(() => {
+    if (!ledgerHasRuns || rows.length > 0 || isLoading) return null;
+    if (siteFilter === "current" || (siteFilter !== "all" && siteFilter !== "synthetic")) {
+      return "No runs for this site filter. Demo harness rows are usually under Synthetic / no site (or All sites).";
+    }
+    if (q || activeFilterCount > 0) {
+      return "No runs match these filters. Clear search or filters to see more.";
+    }
+    return "No runs for this filter.";
+  }, [ledgerHasRuns, rows.length, isLoading, siteFilter, q, activeFilterCount]);
+
+  const onKpiFocus = (focus: EvalKpiFocus) => {
+    if (focus == null) {
+      setFilters((prev) => ({
+        ...prev,
+        outcome: "all",
+        gradeSet: "all",
+      }));
+      return;
+    }
+    setFilters((prev) => ({
+      ...prev,
+      ...filtersFromKpiFocus(focus),
+    }));
+  };
+
+  const tokensProps = {
+    tokenStatus,
+    minted,
+    mintPending: mintMutation.isPending,
+    onMint: (kind: "skills-read" | "eval-ingest") => mintMutation.mutate(kind),
+    onCopied: () => toast({ title: "Copied" }),
+  };
+
+  return (
+    <div className="space-y-6">
+      {showEmptyOnboarding ? (
+        <>
+          <Card data-testid="panel-agents-evals-docs">
+            <CardHeader className="flex flex-row items-center gap-2 pb-4">
+              <IconFlask className="h-5 w-5 text-muted-foreground" />
+              <CardTitle className="text-base">How to run evals</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <HowToRunEvalsContent runMode={runMode} setRunMode={setRunMode} />
+            </CardContent>
+          </Card>
+
+          <Card data-testid="panel-agents-evals-tokens">
+            <CardHeader className="flex flex-row items-center gap-2 pb-4">
+              <IconKey className="h-5 w-5 text-muted-foreground" />
+              <CardTitle className="text-base">Machine tokens</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <MachineTokensBlock {...tokensProps} />
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
+
+      {ledgerHasRuns ? (
+        <EvalKpiStrip
+          stats={stats}
+          loading={isLoading && !stats}
+          focus={kpiFocus}
+          onFocusClick={onKpiFocus}
+        />
+      ) : null}
 
       <Card data-testid="panel-agents-evals-results">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-4">
-          <div className="flex items-center gap-2">
-            <IconFlask className="h-5 w-5 text-muted-foreground" />
-            <CardTitle className="text-base">Results</CardTitle>
+        <CardHeader className="flex flex-col gap-3 pb-4 space-y-0">
+          <div className="flex flex-row flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <IconFlask className="h-5 w-5 text-muted-foreground" />
+              <CardTitle className="text-base">Results</CardTitle>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {ledgerHasRuns ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setHowToOpen(true)}
+                  data-testid="button-evals-how-to-run"
+                >
+                  How to run
+                </Button>
+              ) : null}
+              <Select value={siteFilter} onValueChange={setSiteFilter}>
+                <SelectTrigger className="w-[220px]" data-testid="select-evals-site-filter">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {filterOptions.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <Select value={siteFilter} onValueChange={setSiteFilter}>
-            <SelectTrigger className="w-[220px]" data-testid="select-evals-site-filter">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {filterOptions.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+
+          {ledgerHasRuns ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1 min-w-0">
+                <IconSearch className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <Input
+                  className={qInput ? "pl-9 pr-9" : "pl-9"}
+                  placeholder="Search run, task, skill, or agent"
+                  value={qInput}
+                  onChange={(e) => setQInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && qInput) setQInput("");
+                  }}
+                  data-testid="input-eval-search"
+                />
+                {qInput ? (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setQInput("")}
+                    aria-label="Clear search"
+                    data-testid="button-eval-search-clear"
+                  >
+                    <IconX className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="relative shrink-0"
+                onClick={() => setFiltersOpen(true)}
+                data-testid="button-eval-filters"
+              >
+                <IconFilter className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Filters</span>
+                {activeFilterCount > 0 ? (
+                  <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0"
+                aria-label="Refresh evals"
+                title="Refresh evals"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+                data-testid="button-eval-refresh"
+              >
+                <IconRefresh
+                  className={cn("h-4 w-4 text-muted-foreground", isFetching && "animate-spin")}
+                />
+              </Button>
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -441,17 +726,24 @@ npm install`}
               <IconLoader2 className="h-4 w-4 animate-spin" /> Loading…
             </p>
           ) : rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center" data-testid="text-evals-empty">
-              No runs for this filter. Demo harness:{" "}
-              <a
-                href="https://github.com/breatheco-de/caxton-evals"
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2"
-              >
-                caxton-evals
-              </a>
-              . Synthetic ingest needs the Synthetic / no site (or All sites) filter.
+            <p
+              className="text-sm text-muted-foreground py-8 text-center"
+              data-testid="text-evals-empty"
+            >
+              {emptyFilterHint ?? (
+                <>
+                  No runs for this filter. Demo harness:{" "}
+                  <a
+                    href="https://github.com/breatheco-de/caxton-evals"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2"
+                  >
+                    caxton-evals
+                  </a>
+                  . Synthetic ingest needs the Synthetic / no site (or All sites) filter.
+                </>
+              )}
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -495,6 +787,41 @@ npm install`}
           )}
         </CardContent>
       </Card>
+
+      <EvalListFiltersDialog
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        filters={filters}
+        skills={stats?.skills ?? []}
+        agents={stats?.agents ?? []}
+        onApply={setFilters}
+        onClear={() => setFilters(DEFAULT_EVAL_LIST_FILTERS)}
+      />
+
+      <Sheet open={howToOpen} onOpenChange={setHowToOpen}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-lg overflow-y-auto"
+          data-testid="sheet-evals-how-to-run"
+        >
+          <SheetHeader>
+            <SheetTitle>How to run evals</SheetTitle>
+            <SheetDescription>
+              Grades run outside Caxton. This sheet covers Evaluator vs manual and machine tokens.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="mt-6 space-y-8">
+            <HowToRunEvalsContent runMode={runMode} setRunMode={setRunMode} />
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <IconKey className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-medium text-foreground">Machine tokens</h3>
+              </div>
+              <MachineTokensBlock {...tokensProps} />
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

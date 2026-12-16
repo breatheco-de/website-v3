@@ -1609,7 +1609,11 @@ export function DebugBubble() {
     try {
       const res = await fetch("/api/github/pull-file", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...getSessionHeaders(),
+        },
+        credentials: "include",
         body: JSON.stringify({ filePath }),
       });
       
@@ -1660,7 +1664,11 @@ export function DebugBubble() {
       for (const change of localChanges) {
         const res = await fetch("/api/github/pull-file", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...getSessionHeaders(),
+          },
+          credentials: "include",
           body: JSON.stringify({ filePath: change.file }),
         });
         

@@ -11,7 +11,7 @@ import remarkMath from "remark-math";
 import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeKatex from "rehype-katex";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypePrettyCode from "rehype-pretty-code";
 import rehypeStringify from "rehype-stringify";
@@ -23,6 +23,12 @@ import {
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
+import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
+import {
+  parseYoutubeFenceBody,
+  posterFromYoutubeMeta,
+  resolveArticleYoutubePoster,
+} from "@shared/article-youtube";
 import { child } from "./logger";
 
 const log = child({ module: "markdown-enhance" });
@@ -35,79 +41,13 @@ const ALERT_TYPES = new Set(["NOTE", "TIP", "WARNING", "IMPORTANT"]);
 const enhanceCache = new Map<string, { html: string; fetched_at: number }>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** Bump when enhance output shape changes so in-memory cache cannot serve stale HTML. */
-const ENHANCE_PIPELINE_VERSION = "v5-geekchart-phone";
+const ENHANCE_PIPELINE_VERSION = "v6-article-youtube";
 
 const prettyCodeOptions = {
   theme: { light: "github-light", dark: "github-dark-dimmed" },
   keepBackground: false,
   defaultLang: "plaintext",
 } as const;
-
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [
-    ...(defaultSchema.tagNames ?? []),
-    "iframe",
-    "video",
-    "source",
-    "figure",
-    "figcaption",
-    "div",
-    "span",
-  ],
-  attributes: {
-    ...defaultSchema.attributes,
-    code: [
-      ...(defaultSchema.attributes?.code ?? []),
-      "className",
-      "dataLanguage",
-      "dataTheme",
-      "dataMeta",
-      ["className", /^language-/],
-      ["className", /^line$/],
-    ],
-    span: [
-      ...(defaultSchema.attributes?.span ?? []),
-      "className",
-      "style",
-      "dataLine",
-      ["className", /^katex/],
-      ["className", /^math/],
-    ],
-    pre: [
-      ...(defaultSchema.attributes?.pre ?? []),
-      "className",
-      "style",
-      "dataLanguage",
-      "dataTheme",
-      "tabIndex",
-    ],
-    figure: ["dataRehypePrettyCodeFigure", "className"],
-    figcaption: ["dataRehypePrettyCodeTitle", "className"],
-    div: [
-      ...(defaultSchema.attributes?.div ?? []),
-      "className",
-      "dataArticleAlert",
-      "role",
-      ["className", /^katex/],
-    ],
-    p: [...(defaultSchema.attributes?.p ?? []), "className"],
-    iframe: ["src", "width", "height", "allowFullScreen", "allow", "title", "frameBorder"],
-    video: ["src", "controls", "width", "height", "poster", "autoPlay", "loop", "muted"],
-    source: ["src", "type"],
-    "*": [
-      ...((defaultSchema.attributes as Record<string, unknown>)?.["*"] as unknown[] ?? []),
-      "className",
-      "dataLanguage",
-      "dataTheme",
-      "dataLine",
-      "dataRehypePrettyCodeFigure",
-      "style",
-      "ariaHidden",
-      "ariaLabel",
-    ],
-  },
-};
 
 function hashContent(markdown: string): string {
   return createHash("sha256")
@@ -236,6 +176,51 @@ function remarkFenceMeta() {
   };
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * Replace ```youtube fences with a click-to-play figure (poster img only — no
+ * iframe). Invalid / non-YouTube fences stay as code (same idea as bad mermaid).
+ * Runs after sanitize, before rehype-pretty-code.
+ */
+function rehypeYoutubeFacade() {
+  return (tree: Root) => {
+    visit(tree, "element", (node: Element, index, parent) => {
+      if (node.tagName !== "pre" || !parent || index === undefined) return;
+      const code = node.children.find(
+        (c): c is Element => c.type === "element" && c.tagName === "code",
+      );
+      if (!code) return;
+      const cls = code.properties?.className;
+      const classes = Array.isArray(cls) ? cls.map(String) : typeof cls === "string" ? [cls] : [];
+      if (!classes.includes("language-youtube")) return;
+      const source = collectText(code).trim();
+      const videoId = parseYoutubeFenceBody(source);
+      if (!videoId) return;
+      const meta = String(code.properties?.dataMeta ?? "");
+      const customPoster = posterFromYoutubeMeta(meta);
+      const thumb = resolveArticleYoutubePoster(videoId, customPoster);
+      const posterAttr = customPoster
+        ? ` data-poster="${escapeHtmlAttr(customPoster)}"`
+        : "";
+      // One HTML block, no blank lines — react-markdown ends raw HTML at a blank line.
+      (parent as Parents).children[index] = {
+        type: "raw",
+        value:
+          `<figure class="article-youtube" data-article-youtube="${escapeHtmlAttr(videoId)}"${posterAttr}>` +
+          `<img src="${escapeHtmlAttr(thumb)}" alt="" loading="lazy" width="1280" height="720" />` +
+          `</figure>`,
+      } as unknown as ElementContent;
+    });
+  };
+}
+
 function rehypeGeekchart() {
   return async (tree: Root) => {
     const jobs: Array<Promise<void>> = [];
@@ -301,8 +286,9 @@ async function buildProcessor(flags: MarkdownPlugins) {
     .use(rehypeRaw);
   if (flags.katex) chain = chain.use(rehypeKatex, rehypeKatexOptions);
   chain = chain
-    .use(rehypeSanitize, sanitizeSchema as Parameters<typeof rehypeSanitize>[0])
+    .use(rehypeSanitize, articleSanitizeSchema as Parameters<typeof rehypeSanitize>[0])
     .use(rehypeSlug)
+    .use(rehypeYoutubeFacade)
     .use(rehypeGeekchart);
   if (flags.shiki) {
     chain = chain.use(rehypePrettyCode, prettyCodeOptions).use(rehypeUnwrapInlinePrettyCode);

@@ -25,6 +25,7 @@ export const TOOL_GATES: Record<string, ToolGate> = {
   get_current_user: { kind: "auth" },
   check_capability: { kind: "auth" },
   list_sites: { kind: "auth" },
+  apply_site_setup: { kind: "auth" },
 
   list_entries: { kind: "anyCap", caps: ["content_view"] },
   get_entry_content: { kind: "anyCap", caps: ["content_view"] },

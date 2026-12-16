@@ -34,6 +34,18 @@ export async function createProject(config: ResolvedConfig): Promise<void> {
   }
   ensureEnvFile(projectRoot);
 
+  // Mark host + site name as answered (localhost is fine until a real domain exists).
+  const { writeSetupAnswers } = await import("../../../server/setup-status.js");
+  writeSetupAnswers(
+    {
+      siteName: displayName,
+      hostKey: "localhost",
+      hostConfirmed: true,
+      contentFolder: folder,
+    },
+    projectRoot,
+  );
+
   const createdWith = path.join(projectRoot, ".local", "created-with.json");
   fs.mkdirSync(path.dirname(createdWith), { recursive: true });
   const version = readEngineVersion(config.packageRoot);

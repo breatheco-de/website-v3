@@ -5,6 +5,30 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-16"
+    summary: "Article markdown ```youtube click-to-play facade"
+    agent_impact:
+      - "In article.content / blog entry.content, embed YouTube with a ```youtube fence (id or watch URL). Optional poster=https://…; default thumb is hqdefault. iframe mounts only on click — no autoplay."
+      - "Non-effects: bare YouTube links stay links; do not use raw <iframe>/<video> for new embeds (legacy YouTube iframes still upgrade at render); invalid fences stay as code; no content migration of old iframes."
+      - "Stress: skip (explain/schema only; no new MCP tool)."
+    tools_changed: false
+    paths:
+      - mcp-server/explain/sections.md
+      - mcp-server/explain/shared-layout.md
+      - shared/component-registry/article/v1.0/schema.yml
+      - shared/article-youtube.ts
+      - server/markdown-enhance.ts
+  - date: "2026-12-16"
+    summary: "Mature installs no longer false-block MCP mutates on host_key"
+    agent_impact:
+      - "setup incomplete missing host_key only applies to Marketplace / unsealed first-boot. Sealed or non-Marketplace installs with admin + sites.yml host are complete — content mutates work without apply_site_setup."
+      - "If bootstrap still reports incomplete, ask the human; never invent a public domain. Do not retry apply_site_setup on mature production."
+      - "Stress: skip (setup gate / status only; harness is read-only)."
+    tools_changed: false
+    paths:
+      - server/setup-status.ts
+      - mcp-server/agent-conventions.md
+      - mcp-server/lib/mcp-playbook.ts
   - date: "2026-12-14"
     summary: "Remove LeadForm plan-ready poll after grant_free_plan (LearnPack refreshes consumables)"
     agent_impact:
@@ -38,6 +62,19 @@ entries:
     tools_changed: false
     paths:
       - mcp-server/tools/pages.ts
+  - date: "2026-12-11"
+    summary: "WordPress-style site setup checklist (UI / CLI / MCP)"
+    agent_impact:
+      - "bootstrap_agent and get_current_user return setup { incomplete, missing[] }. If incomplete, ask the human for site name + host (localhost/IP OK); never invent a public domain."
+      - "Content mutates are blocked with action_required site_setup_incomplete until mandatory fields are done; call apply_site_setup after the human answers (admin still via UI if missing)."
+      - "apply_site_setup is allowed while incomplete; other YAML/content mutates are not."
+    tools_changed: true
+    paths:
+      - server/setup-status.ts
+      - mcp-server/tools/setup.ts
+      - mcp-server/lib/setup-gate.ts
+      - mcp-server/tools/explain.ts
+      - mcp-server/tools/user.ts
   - date: "2026-12-08"
     summary: "First article on shared template: article_layout_mode normal|split"
     agent_impact:

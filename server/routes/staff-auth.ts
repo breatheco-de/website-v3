@@ -20,6 +20,7 @@ import { getStaffGitHubLoginStatus } from "../staff-github-login";
 import { getSiteConfigs } from "../site-config";
 import { getAllUsers } from "../user-store";
 import { getBootstrapStatus, runUiBootstrap } from "../bootstrap-admin";
+import { setupStatusForApi } from "../setup-status";
 import { api } from "../rate-limit/api";
 
 const log = child({ module: "routes/staff-auth" });
@@ -152,6 +153,10 @@ export function registerStaffAuthRoutes(app: Express): void {
     },
   );
 
+  api.get(app, "/api/public/setup-status", { rate: "publicRead" }, (_req, res) => {
+    res.json(setupStatusForApi());
+  });
+
   api.post(app, "/api/staff/auth/bootstrap", { rate: "auth" }, async (req, res) => {
     const modeRaw = typeof req.body?.mode === "string" ? req.body.mode.trim() : "";
     const mode =
@@ -166,8 +171,22 @@ export function registerStaffAuthRoutes(app: Express): void {
       return;
     }
     const username = typeof req.body?.username === "string" ? req.body.username : undefined;
+    const siteName = typeof req.body?.siteName === "string" ? req.body.siteName : undefined;
+    const hostKey =
+      typeof req.body?.hostKey === "string"
+        ? req.body.hostKey
+        : typeof req.body?.domain === "string"
+          ? req.body.domain
+          : undefined;
+    const confirmHost = req.body?.confirmHost === true;
     try {
-      const result = await runUiBootstrap({ mode, username });
+      const result = await runUiBootstrap({
+        mode,
+        username,
+        siteName,
+        hostKey,
+        confirmHost,
+      });
       if (!result.ok) {
         res.status(result.status).json({
           error: result.error,
@@ -183,7 +202,10 @@ export function registerStaffAuthRoutes(app: Express): void {
         username: result.username,
         token: result.token,
         sessionToken: result.sessionToken,
+        expiresAt: result.expiresAt,
         mcpHint: result.mcpHint,
+        setup: result.setup,
+        sealed: result.sealed,
       });
     } catch (error) {
       log.error({ err: error }, "UI bootstrap failed");

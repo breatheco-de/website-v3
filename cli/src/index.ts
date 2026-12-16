@@ -96,6 +96,10 @@ async function main(): Promise<void> {
     } else {
       ensureEnvFile(config.projectRoot);
     }
+    if (!config.isProduction && !config.command) {
+      const { promptMissingSetup } = await import("./commands/complete-setup.js");
+      await promptMissingSetup(config);
+    }
   } catch (e) {
     if (e instanceof PromptCancelled) process.exit(0);
     error((e as Error).message);

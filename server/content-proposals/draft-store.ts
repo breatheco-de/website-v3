@@ -25,7 +25,7 @@ import {
 } from "../shared-layout-entry";
 import { countVariantFiles, hasAnyLiveLocale } from "../draft-entry";
 import { deleteContentEntry } from "../content-editor";
-import { getAllConfigs, getContentTypeConfig, getFolder } from "../content-types";
+import { getAllConfigs, getFolder } from "../content-types";
 import { findEntryPresence } from "../entry-layer";
 import { markFileAsModified } from "../sync-state";
 import { pruneVersioningAfterVariantRemove } from "../versioning/delete-variant.js";
@@ -277,11 +277,8 @@ export function draftStoreForSite(ctx: SiteContext): ProposalDraftStore {
           /* fall through */
         }
       }
-      // DB pages are live from the cache; the first overlay draft may create the folder.
-      if (getContentTypeConfig(contentType, contentRoot)?.database?.slug) {
-        return findEntryPresence(ctx.contentIndex, contentType, slug) != null;
-      }
-      return false;
+      // DB pages are live from the cache (no YAML yet); static types with no files stay false.
+      return findEntryPresence(ctx.contentIndex, contentType, slug) != null;
     },
 
     exists(ref) {

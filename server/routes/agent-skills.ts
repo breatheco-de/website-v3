@@ -27,6 +27,12 @@ import {
   draftBlockedForMachine,
   type SkillsReadVia,
 } from "../agent-skills/ready-gate";
+import { isSwarmWebhookHookId } from "@shared/cos-event-webhooks";
+import {
+  listEnabledHooksForType,
+  loadEventWebhookConfigSafe,
+} from "../events/event-webhooks";
+import type { SiteContext } from "../site-manager";
 
 type SkillsReadAuth = { ok: false } | { ok: true; via: SkillsReadVia };
 
@@ -259,10 +265,34 @@ export function registerAgentSkillsRoutes(app: Express): void {
   /** Steward notify after a pin bump / release — payload never includes tokens. */
   api.post(app, "/api/admin/agent-skills/notify-pins-changed", { rate: "staffWrite" }, async (req, res) => {
     if (!(await requireStewardOrUserAdmin(req, res))) return;
+    const site = res.locals.site as SiteContext | undefined;
+    if (!site?.contentRoot) {
+      res.status(500).json({ error: "Site context missing" });
+      return;
+    }
+    const pinHooks = listEnabledHooksForType(
+      loadEventWebhookConfigSafe(site.contentRoot),
+      "agent_skill_pins_changed",
+    );
+    const hasSwarmPinHook = pinHooks.some((h) => isSwarmWebhookHookId(h.id));
+    if (!hasSwarmPinHook) {
+      res.status(409).json({
+        ok: false,
+        code: "no_webhook_subscription",
+        error:
+          "Broadcast skills only works when Skill updates are set up (chief listening). Nothing was sent — finish How to run the swarm, then try again.",
+      });
+      return;
+    }
     const skillId = typeof req.body?.skillId === "string" ? req.body.skillId : undefined;
     const oldVersion = typeof req.body?.oldVersion === "string" ? req.body.oldVersion : undefined;
     const newVersion = typeof req.body?.newVersion === "string" ? req.body.newVersion : undefined;
-    const event = emitAgentSkillPinsChanged({ skillId, oldVersion, newVersion });
+    const event = emitAgentSkillPinsChanged({
+      skillId,
+      oldVersion,
+      newVersion,
+      site: site.contentRootName,
+    });
     res.json({ ok: true, eventId: event.id, type: event.type });
   });
 

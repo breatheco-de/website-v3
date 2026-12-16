@@ -5,19 +5,36 @@ DigitalOcean hosts the Droplet. **DigitalOcean does not support Caxton** — use
 ## Deploy
 
 1. Create a Droplet from the **Caxton** Marketplace 1-Click (or from your private test snapshot).
-2. Wait a minute for first boot (secrets + service start).
-3. Open `http://YOUR_DROPLET_IP/` in a browser.
+2. Wait a minute for first boot (secrets, provisional `sites.yml` + empty site scaffold, service start).
+3. Open `http://YOUR_DROPLET_IP/` in a browser — that is the setup wizard until install is finished.
 
-## Become the first admin
+## Finish setup (WordPress-style)
 
-1. Open the staff bubble on the page.
-2. Choose **Become the first admin** and pick a local username.
-3. Copy the one-time connection token if you want MCP agents later (it will not be shown again).
-4. Continue to staff tools.
+Mandatory before the install is “done”:
 
-Your starter landing is at `/en`. Edit it in place once you are admin.
+1. **First admin** — claim the staff account
+2. **Site name** — display / brand name
+3. **Host** — the Droplet IP is fine until you have DNS (or use `localhost` for local CLI installs)
 
-## Domain and HTTPS (optional)
+You can finish through any of three channels (same checklist):
+
+| Channel | How |
+|---|---|
+| **UI** | Wizard on `/` (or Debug bubble → first-admin panel) |
+| **CLI** | `npx caxton-cms` prompts for anything still missing |
+| **MCP** | `bootstrap_agent` / `get_current_user` show `missing[]`; agent asks you, then `apply_site_setup` |
+
+Partial answers are saved; only a complete mandatory set seals setup. After seal, `/` is the normal site.
+
+**After Finish setup (browser wizard):** you land on `/en?debug=true` with staff tools **open** and signed in in that browser. Copy the one-time connection token if you need MCP agents.
+
+**Later, without a staff session** (other browser, CLI/MCP sealed the install, cleared storage): a short banner offers **Staff sign-in** (same path as the bug menu). Dismiss hides it for that browser. Visitors who are not editing can dismiss it.
+
+**Preview without finishing:** open `/en` for the empty home (render-only — no connection/MCP secrets on the setup HTML). Older Droplets may still show “finish setup” on the home hero until you edit that page.
+
+Agents must not invent a public domain; keep the IP/`localhost` or ask you.
+
+## Domain and HTTPS (optional — after setup)
 
 1. Point the domain’s **A** record at the Droplet IP.
 2. SSH in and run:
@@ -26,11 +43,11 @@ Your starter landing is at `/en`. Edit it in place once you are admin.
 sudo /opt/caxton/marketplace/setup-domain.sh your.domain.com
 ```
 
-3. Update `sites.yml` so the site key matches your domain (Site Manager or edit `/opt/caxton/sites.yml`), then soft-reload or restart Caxton if needed.
+3. Update the host in Site Manager (or `/opt/caxton/sites.yml`) so it matches your domain, then soft-reload or restart Caxton if needed.
 
 ## GitHub content sync
 
-Connect GitHub from staff sync tools so pages commit to a content repo you own. Content stays portable in Git; the Droplet runs the engine.
+Connect GitHub from staff sync tools so pages commit to a content repo you own. Content stays portable in Git; the Droplet runs the engine. Not required during first setup.
 
 ## Turnstile (lead forms)
 

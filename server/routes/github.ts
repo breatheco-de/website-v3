@@ -175,6 +175,7 @@ import {
 
   BREATHECODE_HOST,
   extractToken,
+  isMcpLoopbackRequest,
   requireCapability,
   requireStaffSession,
   safeYamlLoad,
@@ -1741,16 +1742,10 @@ export function registerGithubRoutes(app: Express): void {
   // Get status for a single file (local vs remote)
   app.get("/api/github/file-status", async (req, res) => {
     try {
-      // Staff session or MCP loopback secret (same gate class as other staff reads)
-      const mcpSecret = process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY || "";
-      const authHeader = req.headers.authorization || "";
-      const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-      const isMcpLoopback = !!(mcpSecret && bearer === mcpSecret);
-      if (!isMcpLoopback) {
+      if (!isMcpLoopbackRequest(req)) {
         const staff = await requireStaffSession(req, res);
         if (!staff.authorized) return;
       }
-
       const filePath = req.query.file as string;
       const site = res.locals.site as { contentRootName?: string } | undefined;
       const contentRoot = site?.contentRootName;
@@ -1891,9 +1886,10 @@ export function registerGithubRoutes(app: Express): void {
   // Pull a single file from remote
   app.post("/api/github/pull-file", async (req, res) => {
     try {
-      const staff = await requireStaffSession(req, res);
-      if (!staff.authorized) return;
-
+      if (!isMcpLoopbackRequest(req)) {
+        const staff = await requireStaffSession(req, res);
+        if (!staff.authorized) return;
+      }
       const { filePath } = req.body;
       if (!filePath) {
         res.status(400).json({ error: "Missing filePath" });
@@ -1922,7 +1918,10 @@ export function registerGithubRoutes(app: Express): void {
       if (result.success) {
         res.json({ success: true });
       } else {
-        res.status(400).json({ success: false, error: result.error });
+        const denied =
+          typeof result.error === "string" &&
+          result.error.includes("outside site content folders");
+        res.status(denied ? 403 : 400).json({ success: false, error: result.error });
       }
     } catch (error) {
       log.error({ err: error }, "Error pulling file:");

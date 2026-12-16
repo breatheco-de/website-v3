@@ -5,7 +5,8 @@
  * - default: Full-width article with optional top or side table of contents
  *
  * Body: Markdown; fenced ```mermaid blocks render via geekchart (optional
- * fence meta speed=/duration=). Bad diagrams stay as code.
+ * fence meta speed=/duration=). Fenced ```youtube blocks are click-to-play
+ * (optional poster=https://…). Bad fences stay as code.
  *
  * Split pages: 2+ article sections always continue one piece. TOC on/off =
  * first article's show_toc; reading time + meta only on the first (combined
@@ -20,7 +21,7 @@ export const articleSectionSchema = z.object({
   content: z
     .string()
     .describe(
-      "Markdown body. Fenced ```mermaid blocks render via geekchart (optional fence meta: speed=, duration=). Bad diagrams stay as code; they do not break the page.",
+      "Markdown body. Fenced ```mermaid blocks render via geekchart (optional fence meta: speed=, duration=). Fenced ```youtube blocks embed YouTube as click-to-play (optional poster=https://…; default hqdefault). Bad fences stay as code; they do not break the page.",
     ),
   show_toc: z
     .boolean()
