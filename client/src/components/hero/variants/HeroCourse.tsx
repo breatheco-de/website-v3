@@ -19,7 +19,7 @@ import { resolveProductScope } from "@shared/resolveProductScope";
 import type { FunnelBlock } from "@shared/funnel";
 import { useSectionContext } from "@/contexts/SectionContext";
 import { useEditModeOptional } from "@/contexts/EditModeContext";
-
+// test
 function programIdFromHeroData(
   data: HeroCourseType,
   ctaUrl?: unknown,
