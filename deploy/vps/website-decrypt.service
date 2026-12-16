@@ -1,0 +1,38 @@
+# website-decrypt.service — decrypt the runtime env for 4geeks' website.service.
+# Installed at /etc/systemd/system/website-decrypt.service on the box.
+#
+# Runs as the dedicated, no-login `website-decrypt` user: it is the ONLY principal that holds
+# the age private key (/etc/caxton/age.key, 0400 website-decrypt). It decrypts the release's
+# .env.age into a tmpfs file (/run/website/env) that the app group can read, then exits.
+# Neither website-deployer (the CI/SSH account) nor website-runtime (the app, the XSS-exposed
+# surface) ever holds the key. No root execution is involved.
+#
+# This is 4geeks-prod infrastructure; it is NOT part of the Caxton package.
+[Unit]
+Description=Decrypt website runtime secrets into tmpfs
+# Ordered before the app and torn down / restarted together with it, so each
+# `systemctl restart website` re-runs the decrypt against the current release.
+Before=website.service
+PartOf=website.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Group=website-secrets is a DEDICATED group whose only member is website-runtime (the app).
+# It must NOT contain website-deployer. We cannot reuse website-runtime's own group because
+# website-deployer is a member of that (it writes release files the app reads) and would then
+# be able to read the decrypted secrets. systemd sets the gid; website-decrypt need not be a
+# listed member of website-secrets.
+User=website-decrypt
+Group=website-secrets
+# systemd (as root) creates /run/website owned website-decrypt:website-secrets, mode 0750:
+# website-decrypt writes, website-runtime (in website-secrets) traverses+reads, and
+# website-deployer (NOT in website-secrets) cannot. RuntimeDirectoryPreserve keeps it across
+# the app's restarts.
+RuntimeDirectory=website
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/bin/website-decrypt-env
+
+[Install]
+WantedBy=website.service

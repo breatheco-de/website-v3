@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#
+# website-decrypt-env — produce the runtime environment for website.service.
+#
+# Launched by website-decrypt.service as the dedicated, no-login `website-decrypt` user
+# (systemd drops privileges to it; nobody logs in). website-decrypt is the ONLY principal that
+# holds the age private key. The script decrypts the release's encrypted runtime env into a
+# tmpfs file that only the app group (website-runtime) can read. The plaintext never lands on
+# a disk the `website-deployer` account can read, and the deployer never holds the age key.
+# No root execution is involved.
+#
+# Ownership/permissions are set by the unit, not here: website-decrypt.service runs with
+# User=website-decrypt, Group=website-secrets, and creates /run/website (0750,
+# website-decrypt:website-secrets) via RuntimeDirectory=. Files this script creates therefore
+# inherit group website-secrets; we only tighten the mode to 0640 so the app (website-runtime,
+# a member of website-secrets) can read while "others" — incl. website-deployer, which is NOT
+# in website-secrets — cannot.
+#
+# Backward/forward safe: if there is no encrypted env yet (or no key), it falls back to the
+# legacy plaintext .env, so a half-applied rollout cannot break boot. Once every deploy
+# ships .env.age and the plaintext .env is removed, only the encrypted path is taken.
+#
+# This file is 4geeks-prod infrastructure (installed to /usr/local/bin on the box, root-owned
+# and NOT writable by website-deployer/website-runtime). It is NOT part of the Caxton package
+# and is not shipped to Marketplace droplets.
+set -euo pipefail
+
+CURRENT="${WEBSITE_CURRENT_DIR:-/opt/website-v3/current}"
+RUNDIR="${WEBSITE_RUNTIME_ENV_DIR:-/run/website}"
+OUT="$RUNDIR/env"
+KEY="${WEBSITE_AGE_KEY:-/etc/caxton/age.key}"
+
+umask 027
+# website-decrypt.service creates $RUNDIR via RuntimeDirectory=. Guard defensively for manual
+# runs, but do NOT chown (we are website-decrypt, not root): rely on the unit's ownership.
+[[ -d "$RUNDIR" ]] || mkdir -p "$RUNDIR"
+
+if [[ -f "$CURRENT/.env.age" && -r "$KEY" ]]; then
+  # Decrypt ciphertext -> tmpfs. age writes the output file; tighten the mode after.
+  age --decrypt --identity "$KEY" --output "$OUT" "$CURRENT/.env.age"
+  echo "website-decrypt-env: decrypted $CURRENT/.env.age -> $OUT"
+elif [[ -f "$CURRENT/.env" ]]; then
+  cp -f "$CURRENT/.env" "$OUT"
+  echo "website-decrypt-env: using legacy plaintext $CURRENT/.env (no .env.age yet)"
+else
+  echo "website-decrypt-env: FATAL — no $CURRENT/.env.age (+ readable $KEY) and no $CURRENT/.env" >&2
+  exit 1
+fi
+
+# Owner (website-decrypt) rw, group (website-secrets) r, others none. No chown: the unit's
+# Group=website-secrets already put the dedicated group on the file.
+chmod 0640 "$OUT"

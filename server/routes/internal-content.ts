@@ -16,6 +16,7 @@ import {
   waitForContentWritesInFlight,
 } from "../content-write-pause";
 import { child } from "../logger";
+import { acceptsDeployHookToken } from "../deploy-hook-auth";
 import { contentIndex, type ContentIndex } from "../content-index";
 import { resolveEntryRefAcrossTypes } from "../entry-ref";
 import {
@@ -42,21 +43,19 @@ function bearer(req: Request): string {
   return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
 }
 
-/** Loopback + Bearer SESSION_SECRET (deploy script). */
+/** Loopback + the dedicated deploy token or SESSION_SECRET fallback (deploy script). */
 export function isDeployHookRequest(req: Request): boolean {
-  const secret = process.env.SESSION_SECRET || "";
-  return isLoopback(req) && !!secret && bearer(req) === secret;
+  return isLoopback(req) && acceptsDeployHookToken(bearer(req));
 }
 
-/** Loopback + SESSION_SECRET or the MCP server secret (read-only pause state). */
+/** Loopback + a deploy/MCP token (read-only pause state). */
 function isPauseReadRequest(req: Request): boolean {
   if (!isLoopback(req)) return false;
   const token = bearer(req);
   if (!token) return false;
-  const secrets = [process.env.SESSION_SECRET, process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY].filter(
-    (s): s is string => !!s,
-  );
-  return secrets.includes(token);
+  if (acceptsDeployHookToken(token)) return true;
+  const mcp = process.env.MCP_SERVER_SECRET || process.env.MCP_API_KEY || "";
+  return !!mcp && token === mcp;
 }
 
 let flushRunning = false;

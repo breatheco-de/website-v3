@@ -15,6 +15,7 @@ import path from "path";
 import crypto from "crypto";
 import zlib from "zlib";
 import { child } from "./logger";
+import { deployHookToken } from "./deploy-hook-auth";
 
 const log = child({ module: "html-page-cache" });
 
@@ -1015,9 +1016,9 @@ export async function notifyHtmlCacheAdopted(keys: string[], dropKeys: string[] 
     if (unique.length > 0) adoptHtmlCacheKeys(unique);
     return;
   }
-  const secret = process.env.SESSION_SECRET || "";
+  const secret = deployHookToken();
   if (!secret) {
-    log.warn({ keys: unique.length }, "html cache adopt skipped: SESSION_SECRET is empty");
+    log.warn({ keys: unique.length }, "html cache adopt skipped: no deploy hook token set");
     return;
   }
   const port = process.env.PORT || "5000";

@@ -415,7 +415,54 @@ copy_prior_env() {
   fi
 }
 
+# Vault mode: GitHub sent non-secret build vars in the clear (WEBSITE_VARS_B64) and
+# the secrets as age ciphertext (WEBSITE_SECRETS_ENC). The deployer only ever handles
+# ciphertext for the secrets; the dedicated website-decrypt account decrypts .env.age at
+# service start into /run/website/env. No plaintext .env is written in this mode.
+write_env_vault() {
+  local build_dest="$RELEASE/.env.build"
+  local age_dest="$RELEASE/.env.age"
+  WEBSITE_VARS_B64="${WEBSITE_VARS_B64:-}" BUILD_DEST="$build_dest" python3 <<'PY'
+import base64, json, os, re
+from pathlib import Path
+
+dest = Path(os.environ["BUILD_DEST"])
+raw = (os.environ.get("WEBSITE_VARS_B64") or "").strip()
+data = json.loads(base64.b64decode(raw)) if raw else {}
+if not isinstance(data, dict):
+    data = {}
+
+def bash_assign(name, value):
+    return name + "=" + "'" + str(value).replace("'", "'\"'\"'") + "'"
+
+text = "".join(bash_assign(k, data[k]) + "\n" for k in sorted(data))
+tmp = dest.with_name(".env.build.tmp")
+tmp.write_text(text, encoding="utf-8")
+os.chmod(tmp, 0o644)
+os.replace(tmp, dest)
+print(f"[deploy] wrote {len(data)} build var(s) to .env.build: {', '.join(sorted(data)) or '(none)'}")
+PY
+
+  # Decode the base64 wrapper to the armored age ciphertext. The age private key lives only
+  # in the website-decrypt account, so this ciphertext is useless to anyone else. It is made
+  # world-readable (0644) on purpose: it is non-sensitive (encrypted), and this lets the
+  # website-decrypt service read it at boot regardless of group — the real secret is the key,
+  # not the ciphertext. The DECRYPTED output (/run/website/env) is what we lock down.
+  if [[ -n "${WEBSITE_SECRETS_ENC:-}" ]]; then
+    printf '%s' "$WEBSITE_SECRETS_ENC" | base64 -d > "$age_dest"
+    chmod 644 "$age_dest"
+    echo "[deploy] wrote encrypted secrets to .env.age ($(wc -c < "$age_dest") bytes)"
+  else
+    echo "[deploy] WARNING: vault mode but WEBSITE_SECRETS_ENC is empty; no .env.age written" >&2
+  fi
+}
+
 write_env() {
+  # Vault mode is active only when GitHub packed the split blobs (AGE_RECIPIENT set).
+  if [[ -n "${WEBSITE_VARS_B64:-}" || -n "${WEBSITE_SECRETS_ENC:-}" ]]; then
+    write_env_vault
+    return
+  fi
   local dest="$RELEASE/.env"
   local b64="${WEBSITE_RUNTIME_B64:-}"
   if [[ -z "$b64" ]]; then
@@ -631,7 +678,7 @@ resume_live_writes() {
   local live secret
   [[ "$CONTENT_WRITES_PAUSED" == "1" ]] || return 0
   live="$(live_release_path)"
-  secret="$(env_value "$live/.env" SESSION_SECRET)"
+  secret="${DEPLOY_FLUSH_TOKEN:-$(env_value "$live/.env" SESSION_SECRET)}"
   curl -sS -m 20 -X POST -H "Authorization: Bearer $secret" \
     "$(live_server_url "$live")/api/internal/content/resume-writes" >/dev/null 2>&1 || true
   CONTENT_WRITES_PAUSED=0
@@ -663,7 +710,7 @@ content_flush_check() {
     echo "[deploy] content check ($phase): no live release, nothing to protect"
     return 0
   fi
-  secret="$(env_value "$live/.env" SESSION_SECRET)"
+  secret="${DEPLOY_FLUSH_TOKEN:-$(env_value "$live/.env" SESSION_SECRET)}"
   out="$(mktemp)"
   code="$(curl -sS -m 300 -o "$out" -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' -H "Authorization: Bearer $secret" \
@@ -725,13 +772,44 @@ cd "$RELEASE"
 unset NODE_ENV
 npm ci --include=dev
 ln -sfn "$(pwd)/shared" node_modules/@shared
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
-if [[ -z "${TURNSTILE_SITE_KEY:-}" || -z "${TURNSTILE_SECRET_KEY:-}" ]]; then
-  echo "ERROR: TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required." >&2
-  exit 1
+# The build/prerender below needs only a small, mostly non-secret slice of .env — NOT the
+# full secret surface. Verified consumers: vite (VITE_* ), prerender/sitemap (SITE_URL),
+# content:pull (GITHUB_TOKEN), logging (LOG_LEVEL), the Turnstile gate, and an optional
+# internal-API notify (SESSION_SECRET, skipped gracefully if absent). The content DB is
+# local SQLite/YAML (no DATABASE_URL). So we export an explicit allowlist instead of
+# `source .env`, keeping high-value runtime secrets (API keys, email, payments, MCP, DB
+# creds) out of the build environment. This is also a prerequisite for encrypting the
+# runtime .env later: the build must not depend on secrets that will no longer be present
+# in plaintext. GITHUB_TOKEN stays here until content:pull moves to CI; SESSION_SECRET
+# stays until a dedicated deploy token replaces it on the internal endpoints.
+if [[ -f "$RELEASE/.env.build" ]]; then
+  # Vault mode: non-secret build config comes from .env.build (GitHub variables, plaintext).
+  # Runtime secrets are in .env.age (encrypted) and are NOT read here. The only secret the
+  # build genuinely needs is GITHUB_TOKEN (content:pull) — a scoped content-repo credential,
+  # not a high-value runtime secret — which GitHub passes in the clear to this deploy step.
+  set -a
+  # shellcheck disable=SC1091
+  source "$RELEASE/.env.build"
+  set +a
+  # GITHUB_TOKEN already exported into the environment by the deploy step (build-time only).
+  if [[ -z "${TURNSTILE_SITE_KEY:-}" ]]; then
+    echo "ERROR: TURNSTILE_SITE_KEY is required (from .env.build)." >&2
+    exit 1
+  fi
+else
+  # Legacy mode: explicit allowlist from the plaintext .env. Keeps high-value runtime secrets
+  # (API keys, email, payments, MCP, DB creds) out of the build environment. GITHUB_TOKEN and
+  # SESSION_SECRET stay here only until the vault (.env.build/.env.age) is activated.
+  for __k in VITE_BREATHECODE_HOST VITE_CACHE_DIR SITE_URL LOG_LEVEL GITHUB_TOKEN \
+             TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY SESSION_SECRET; do
+    __v="$(env_value .env "$__k")"
+    [[ -n "$__v" ]] && export "$__k=$__v"
+  done
+  unset __k __v
+  if [[ -z "${TURNSTILE_SITE_KEY:-}" || -z "${TURNSTILE_SECRET_KEY:-}" ]]; then
+    echo "ERROR: TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required." >&2
+    exit 1
+  fi
 fi
 
 if [[ "$CONTENT_DISK_CHECK_PENDING" == "1" ]]; then
