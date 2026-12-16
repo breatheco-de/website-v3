@@ -24,6 +24,11 @@ import {
   rehypeKatexOptions,
 } from "@shared/markdown-math";
 import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
+import {
+  parseYoutubeFenceBody,
+  posterFromYoutubeMeta,
+  resolveArticleYoutubePoster,
+} from "@shared/article-youtube";
 import { child } from "./logger";
 
 const log = child({ module: "markdown-enhance" });
@@ -36,7 +41,7 @@ const ALERT_TYPES = new Set(["NOTE", "TIP", "WARNING", "IMPORTANT"]);
 const enhanceCache = new Map<string, { html: string; fetched_at: number }>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** Bump when enhance output shape changes so in-memory cache cannot serve stale HTML. */
-const ENHANCE_PIPELINE_VERSION = "v5-geekchart-phone";
+const ENHANCE_PIPELINE_VERSION = "v6-article-youtube";
 
 const prettyCodeOptions = {
   theme: { light: "github-light", dark: "github-dark-dimmed" },
@@ -171,6 +176,51 @@ function remarkFenceMeta() {
   };
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * Replace ```youtube fences with a click-to-play figure (poster img only — no
+ * iframe). Invalid / non-YouTube fences stay as code (same idea as bad mermaid).
+ * Runs after sanitize, before rehype-pretty-code.
+ */
+function rehypeYoutubeFacade() {
+  return (tree: Root) => {
+    visit(tree, "element", (node: Element, index, parent) => {
+      if (node.tagName !== "pre" || !parent || index === undefined) return;
+      const code = node.children.find(
+        (c): c is Element => c.type === "element" && c.tagName === "code",
+      );
+      if (!code) return;
+      const cls = code.properties?.className;
+      const classes = Array.isArray(cls) ? cls.map(String) : typeof cls === "string" ? [cls] : [];
+      if (!classes.includes("language-youtube")) return;
+      const source = collectText(code).trim();
+      const videoId = parseYoutubeFenceBody(source);
+      if (!videoId) return;
+      const meta = String(code.properties?.dataMeta ?? "");
+      const customPoster = posterFromYoutubeMeta(meta);
+      const thumb = resolveArticleYoutubePoster(videoId, customPoster);
+      const posterAttr = customPoster
+        ? ` data-poster="${escapeHtmlAttr(customPoster)}"`
+        : "";
+      // One HTML block, no blank lines — react-markdown ends raw HTML at a blank line.
+      (parent as Parents).children[index] = {
+        type: "raw",
+        value:
+          `<figure class="article-youtube" data-article-youtube="${escapeHtmlAttr(videoId)}"${posterAttr}>` +
+          `<img src="${escapeHtmlAttr(thumb)}" alt="" loading="lazy" width="1280" height="720" />` +
+          `</figure>`,
+      } as unknown as ElementContent;
+    });
+  };
+}
+
 function rehypeGeekchart() {
   return async (tree: Root) => {
     const jobs: Array<Promise<void>> = [];
@@ -238,6 +288,7 @@ async function buildProcessor(flags: MarkdownPlugins) {
   chain = chain
     .use(rehypeSanitize, articleSanitizeSchema as Parameters<typeof rehypeSanitize>[0])
     .use(rehypeSlug)
+    .use(rehypeYoutubeFacade)
     .use(rehypeGeekchart);
   if (flags.shiki) {
     chain = chain.use(rehypePrettyCode, prettyCodeOptions).use(rehypeUnwrapInlinePrettyCode);

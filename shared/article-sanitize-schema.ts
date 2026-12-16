@@ -43,7 +43,12 @@ export const articleSanitizeSchema = {
       "dataTheme",
       "tabIndex",
     ],
-    figure: ["dataRehypePrettyCodeFigure", "className"],
+    figure: [
+      "dataRehypePrettyCodeFigure",
+      "className",
+      "dataArticleYoutube",
+      "dataPoster",
+    ],
     figcaption: ["dataRehypePrettyCodeTitle", "className"],
     div: [
       ...(defaultSchema.attributes?.div ?? []),
@@ -65,6 +70,8 @@ export const articleSanitizeSchema = {
       "dataLine",
       "dataRehypePrettyCodeFigure",
       "dataArticleAlert",
+      "dataArticleYoutube",
+      "dataPoster",
       "ariaHidden",
       "ariaLabel",
     ],

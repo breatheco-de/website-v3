@@ -54,14 +54,26 @@ import {
   collectHastText,
   durationFromMeta,
   isMermaidCodeNode,
+  remarkFenceMeta,
   speedFromMeta,
 } from "@/components/geekchart/MermaidFenceChart";
+import {
+  ArticleYoutubeFacade,
+  isYoutubeCodeNode,
+  youtubeFenceMeta,
+} from "@/components/article/ArticleYoutubeFacade";
 import {
   normalizeMathDelimiters,
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
 import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
+import {
+  extractYouTubeId,
+  parseYoutubeFenceBody,
+  posterFromYoutubeMeta,
+} from "@shared/article-youtube";
+import { resolveArticleVideoControls } from "@/components/article/resolveArticleVideoControls";
 import {
   htmlToMarkdown,
   isHtmlHeavy,
@@ -752,8 +764,11 @@ function MarkdownEditorModal({
   };
 
   const isExactBinding = isExactEntryMarkdownBinding(draft);
-  const showConvert =
-    isHtmlHeavy(draft) && !isExactBinding;
+  // Always offer Convert when editing freeform Markdown — detection alone was
+  // hiding the button for HTML that didn't match the heavy heuristic (and for
+  // server-enhanced `<!--article-html-v1-->` bodies). Confirm dialog still gates.
+  const showConvert = !isExactBinding;
+  const convertSuggested = showConvert && isHtmlHeavy(draft);
   const canUndoConvert = preConvertDraft !== null;
 
   const runConvert = () => {
@@ -844,13 +859,13 @@ function MarkdownEditorModal({
           onKeyDown={handleKeyDown}
         >
           <DialogHeader className="flex-none border-b border-border px-4 py-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <DialogTitle className="flex items-center gap-2">
                   <FileCode className="h-5 w-5" />
                   Markdown Editor
                 </DialogTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary" className="text-xs font-normal">
                     {charCount.toLocaleString()} chars
                   </Badge>
@@ -864,7 +879,7 @@ function MarkdownEditorModal({
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {canUndoConvert && (
                   <Button
                     type="button"
@@ -880,10 +895,15 @@ function MarkdownEditorModal({
                 {showConvert && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant={convertSuggested ? "default" : "outline"}
                     size="sm"
                     onClick={() => setConvertConfirmOpen(true)}
                     data-testid="button-convert-html-to-markdown"
+                    title={
+                      convertSuggested
+                        ? "This draft looks like HTML — convert to Markdown"
+                        : "Convert HTML in this draft to Markdown"
+                    }
                   >
                     <Wand2 className="mr-1.5 h-3.5 w-3.5" />
                     Convert to Markdown
@@ -921,17 +941,30 @@ function MarkdownEditorModal({
               for display (LaTeX). Prices stay as{" "}
               <code className="text-xs bg-muted px-1 rounded text-foreground">$99</code>
               {" "}— a single <code className="text-xs bg-muted px-1 rounded">$</code> is not math.
+              {" "}YouTube: use a{" "}
+              <code className="text-xs bg-muted px-1 rounded text-foreground">```youtube</code>
+              {" "}fence (id or watch URL); the page shows a thumbnail until play.
             </p>
             <details className="text-xs">
               <summary className="cursor-pointer text-foreground font-medium">
                 Read more (advanced)
               </summary>
-              <ul className="mt-2 list-disc pl-5 font-mono space-y-1">
-                <li>shared/markdown-math.ts</li>
-                <li>server/markdown-enhance.ts</li>
+              <ul className="mt-2 list-disc pl-5 space-y-1">
+                <li className="font-mono">shared/markdown-math.ts</li>
+                <li className="font-mono">server/markdown-enhance.ts</li>
+                <li className="font-mono">shared/article-youtube.ts</li>
                 <li>
                   Published articles: KaTeX HTML from the server enhance cache (same family as
                   Shiki). This preview runs KaTeX in-browser.
+                </li>
+                <li>
+                  Optional poster:{" "}
+                  <code className="bg-muted px-1 rounded text-foreground">
+                    ```youtube poster=https://…
+                  </code>
+                  {" "}(https only). YouTube iframes still become click-to-play without rewriting
+                  the file. Bare YouTube links stay links. Prefer the fence over{" "}
+                  <code className="bg-muted px-1 rounded">&lt;video&gt;</code> for embeds.
                 </li>
               </ul>
             </details>
@@ -965,7 +998,11 @@ function MarkdownEditorModal({
                 <ScrollArea className="flex-1">
                   <div className="p-6 prose-preview">
                     <ReactMarkdown
-                      remarkPlugins={[remarkGfm, [remarkMath, remarkMathOptions]]}
+                      remarkPlugins={[
+                        remarkGfm,
+                        [remarkMath, remarkMathOptions],
+                        remarkFenceMeta,
+                      ]}
                       rehypePlugins={previewRehypePlugins}
                       components={{
                         code: ({ className, children, node, ...props }) => {
@@ -981,6 +1018,19 @@ function MarkdownEditorModal({
                               />
                             );
                           }
+                          if (isYoutubeCodeNode(node)) {
+                            const videoId = parseYoutubeFenceBody(
+                              collectHastText(node).trim(),
+                            );
+                            if (videoId) {
+                              return (
+                                <ArticleYoutubeFacade
+                                  videoId={videoId}
+                                  poster={posterFromYoutubeMeta(youtubeFenceMeta(node))}
+                                />
+                              );
+                            }
+                          }
                           return (
                             <code className={className} {...props}>
                               {children}
@@ -994,8 +1044,36 @@ function MarkdownEditorModal({
                           if (isMermaidCodeNode(codeChild)) {
                             return <>{children}</>;
                           }
+                          if (
+                            isYoutubeCodeNode(codeChild) &&
+                            parseYoutubeFenceBody(collectHastText(codeChild).trim())
+                          ) {
+                            return <>{children}</>;
+                          }
                           return <pre {...props}>{children}</pre>;
                         },
+                        iframe: ({ src, title, ...props }) => {
+                          const videoId =
+                            typeof src === "string" ? extractYouTubeId(src) : null;
+                          if (videoId) {
+                            return <ArticleYoutubeFacade videoId={videoId} />;
+                          }
+                          return (
+                            <iframe
+                              src={src}
+                              title={title || "Embedded content"}
+                              className="my-6 w-full aspect-video rounded-lg border-0"
+                              {...props}
+                            />
+                          );
+                        },
+                        video: ({ className, node: _node, ...props }) => (
+                          <video
+                            className={cn("my-4 max-w-full", className)}
+                            {...props}
+                            controls={resolveArticleVideoControls(props)}
+                          />
+                        ),
                       }}
                     >
                       {previewMarkdown}

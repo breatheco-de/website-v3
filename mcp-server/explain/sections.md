@@ -83,6 +83,8 @@ Long-form pages often insert a CTA between two halves of an article. Use **two (
 
 Fenced **mermaid** code blocks (language `mermaid`) render server-side as animated charts (geekchart). Optional fence meta such as `speed=` / `duration=` is supported. Invalid diagrams stay as code and do not break the page. Prefer mermaid fences inside the body for inline diagrams (do not use a separate geekchart section for that).
 
+Fenced **youtube** code blocks (language `youtube`) render as a click-to-play facade: a lazy thumbnail first, YouTube iframe only after click. Body is a video id or watch/embed/shorts URL. Optional fence meta `poster=https://…` overrides the default `hqdefault` thumb (https only). Invalid / non-YouTube fences stay as code. **Do not** use raw `<iframe>` or `<video>` for new YouTube embeds; a legacy YouTube `<iframe>` still upgrades to the same facade at render time (no content migration). Bare YouTube markdown links stay links — they are not auto-upgraded to players. No autoplay.
+
 This format applies to every `article` section on a page. Call `get_component_variant` with `componentType: article` for the field contract and examples.
 
 ## Shared-layout content types

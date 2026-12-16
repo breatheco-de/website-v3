@@ -22,6 +22,11 @@ import {
   rehypeKatexOptions,
 } from "@shared/markdown-math";
 import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
+import {
+  extractYouTubeId,
+  parseYoutubeFenceBody,
+  posterFromYoutubeMeta,
+} from "@shared/article-youtube";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,10 +38,16 @@ import {
   remarkFenceMeta,
   speedFromMeta,
 } from "@/components/geekchart/MermaidFenceChart";
+import {
+  ArticleYoutubeFacade,
+  isYoutubeCodeNode,
+  youtubeFenceMeta,
+} from "../ArticleYoutubeFacade";
 import { useEditModeOptional } from "@/contexts/EditModeContext";
 import { useOrderedPageSections } from "@/contexts/PageSectionsContext";
 import { useSectionContext } from "@/contexts/SectionContext";
 import { CopyCodeButton } from "../CopyCodeButton";
+import { resolveArticleVideoControls } from "../resolveArticleVideoControls";
 import { estimateReadingMinutes } from "@/lib/readingTime";
 import "../article-katex.css";
 
@@ -1002,11 +1013,38 @@ const markdownComponents: Components = {
       </CodeBlock>
     );
   },
-  figure: ({ children, ...props }) => (
-    <figure className="mb-0 contents" {...props}>
-      {children}
-    </figure>
-  ),
+  figure: function MarkdownFigure({ children, ...props }) {
+    const rest = props as Record<string, unknown>;
+    const videoId =
+      (typeof rest["data-article-youtube"] === "string"
+        ? rest["data-article-youtube"]
+        : undefined) ??
+      (typeof rest.dataArticleYoutube === "string" ? rest.dataArticleYoutube : undefined);
+    if (videoId) {
+      const posterRaw = rest["data-poster"] ?? rest.dataPoster;
+      const poster = typeof posterRaw === "string" ? posterRaw : undefined;
+      return <ArticleYoutubeFacade videoId={videoId} poster={poster} />;
+    }
+    return (
+      <figure className="mb-0 contents" {...props}>
+        {children}
+      </figure>
+    );
+  },
+  iframe: function MarkdownIframe({ src, title, ...props }) {
+    const videoId = typeof src === "string" ? extractYouTubeId(src) : null;
+    if (videoId) {
+      return <ArticleYoutubeFacade videoId={videoId} />;
+    }
+    return (
+      <iframe
+        src={src}
+        title={title || "Embedded content"}
+        className="my-6 w-full aspect-video rounded-lg border-0"
+        {...props}
+      />
+    );
+  },
   hr: ({ ...props }) => (
     <hr className="my-10 border-0 border-t-2 border-border" {...props} />
   ),
@@ -1041,6 +1079,13 @@ const markdownComponents: Components = {
       {...props}
     />
   ),
+  video: ({ className, node: _node, ...props }) => (
+    <video
+      className={cn("my-4 max-w-full", className)}
+      {...props}
+      controls={resolveArticleVideoControls(props)}
+    />
+  ),
   strong: ({ children, ...props }) => (
     <strong className="font-semibold text-foreground" {...props}>
       {children}
@@ -1068,6 +1113,17 @@ const rawMarkdownComponents: Components = {
         />
       );
     }
+    if (isYoutubeCodeNode(node)) {
+      const videoId = parseYoutubeFenceBody(collectHastText(node).trim());
+      if (videoId) {
+        return (
+          <ArticleYoutubeFacade
+            videoId={videoId}
+            poster={posterFromYoutubeMeta(youtubeFenceMeta(node))}
+          />
+        );
+      }
+    }
     const BaseCode = markdownComponents.code as ComponentType<typeof props>;
     return <BaseCode {...props} />;
   },
@@ -1076,8 +1132,14 @@ const rawMarkdownComponents: Components = {
     const codeChild = node?.children.find(
       (c): c is HastElement => c.type === "element" && c.tagName === "code",
     );
-    // The chart renders as a <figure>; keep it out of <pre> / CodeBlock.
+    // Chart / YouTube render outside <pre> / CodeBlock.
     if (isMermaidCodeNode(codeChild)) return <>{props.children}</>;
+    if (
+      isYoutubeCodeNode(codeChild) &&
+      parseYoutubeFenceBody(collectHastText(codeChild).trim())
+    ) {
+      return <>{props.children}</>;
+    }
     const BasePre = markdownComponents.pre as ComponentType<typeof props>;
     return <BasePre {...props} />;
   },

@@ -22,12 +22,25 @@ const HTML_HEAVY_TAG_THRESHOLD = 3;
 /** Markdown shorter than this (after trim) is treated as a failed convert. */
 const NEAR_EMPTY_MARKDOWN_CHARS = 8;
 
+/**
+ * Heuristic for “this draft looks like an HTML body” (legacy paste, WP blocks).
+ * Used to emphasize Convert — the button itself stays available whenever the
+ * draft is editable Markdown (not an exact `{{ entry.* }}` binding).
+ */
 export function isHtmlHeavy(text: string): boolean {
   if (typeof text !== "string" || !text.trim()) return false;
-  if (text.startsWith(ARTICLE_HTML_MARKER)) return false;
+  // Server-enhanced article HTML is exactly the case staff may need to convert
+  // back to Markdown for editing.
+  if (text.startsWith(ARTICLE_HTML_MARKER)) return true;
   if (WP_MARKER_RE.test(text)) return true;
   const matches = text.match(CONTENT_TAG_RE);
   return (matches?.length ?? 0) >= HTML_HEAVY_TAG_THRESHOLD;
+}
+
+/** Strip the enhance-cache marker so Turndown sees real HTML. */
+export function stripArticleHtmlMarker(text: string): string {
+  if (typeof text !== "string" || !text.startsWith(ARTICLE_HTML_MARKER)) return text;
+  return text.slice(ARTICLE_HTML_MARKER.length).replace(/^\s*\n?/, "");
 }
 
 export function isNearEmptyMarkdown(markdown: string): boolean {
@@ -88,7 +101,8 @@ export type HtmlToMarkdownResult = {
  * Caller should treat near-empty markdown as a soft failure (do not replace draft).
  */
 export function htmlToMarkdown(html: string): HtmlToMarkdownResult {
-  const { html: safe, strippedUnsafe } = sanitizeArticleHtml(html);
+  const withoutMarker = stripArticleHtmlMarker(html);
+  const { html: safe, strippedUnsafe } = sanitizeArticleHtml(withoutMarker);
   const markdown = createTurndown().turndown(safe).trim();
   return { markdown, strippedUnsafe };
 }

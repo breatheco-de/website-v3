@@ -6,6 +6,19 @@ window_days: 6
 
 entries:
   - date: "2026-12-16"
+    summary: "Article markdown ```youtube click-to-play facade"
+    agent_impact:
+      - "In article.content / blog entry.content, embed YouTube with a ```youtube fence (id or watch URL). Optional poster=https://…; default thumb is hqdefault. iframe mounts only on click — no autoplay."
+      - "Non-effects: bare YouTube links stay links; do not use raw <iframe>/<video> for new embeds (legacy YouTube iframes still upgrade at render); invalid fences stay as code; no content migration of old iframes."
+      - "Stress: skip (explain/schema only; no new MCP tool)."
+    tools_changed: false
+    paths:
+      - mcp-server/explain/sections.md
+      - mcp-server/explain/shared-layout.md
+      - shared/component-registry/article/v1.0/schema.yml
+      - shared/article-youtube.ts
+      - server/markdown-enhance.ts
+  - date: "2026-12-16"
     summary: "Mature installs no longer false-block MCP mutates on host_key"
     agent_impact:
       - "setup incomplete missing host_key only applies to Marketplace / unsealed first-boot. Sealed or non-Marketplace installs with admin + sites.yml host are complete — content mutates work without apply_site_setup."

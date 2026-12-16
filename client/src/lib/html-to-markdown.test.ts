@@ -10,7 +10,7 @@ import {
 
 /** Same gate as MarkdownEditorModal Convert button visibility. */
 function shouldShowConvert(draft: string): boolean {
-  return isHtmlHeavy(draft) && !isExactEntryMarkdownBinding(draft);
+  return !isExactEntryMarkdownBinding(draft);
 }
 
 describe("isHtmlHeavy", () => {
@@ -40,10 +40,10 @@ describe("isHtmlHeavy", () => {
     );
   });
 
-  it("returns false for server-enhanced article HTML marker", () => {
+  it("returns true for server-enhanced article HTML marker", () => {
     expect(
       isHtmlHeavy(`${ARTICLE_HTML_MARKER}\n<h2>Title</h2><p>One</p><p>Two</p>`),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("returns false for markdown plus one iframe after convert-like content", () => {
@@ -66,12 +66,12 @@ describe("shouldShowConvert (modal gate)", () => {
     expect(shouldShowConvert("{{ entry.content }}")).toBe(false);
   });
 
-  it("hides for markdown with only an iframe", () => {
+  it("shows for plain markdown (staff can still opt in; confirm gates)", () => {
     expect(
       shouldShowConvert(
         '## Hi\n\n<iframe src="https://www.youtube.com/embed/x"></iframe>',
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 
@@ -139,5 +139,14 @@ describe("htmlToMarkdown", () => {
   it("yields near-empty markdown for script-only input", () => {
     const { markdown } = htmlToMarkdown("<script>alert(1)</script>");
     expect(isNearEmptyMarkdown(markdown)).toBe(true);
+  });
+
+  it("strips the article HTML enhance marker before converting", () => {
+    const { markdown } = htmlToMarkdown(
+      `${ARTICLE_HTML_MARKER}\n<h2>Cached</h2><p>Body text here</p><p>More text</p>`,
+    );
+    expect(markdown).not.toContain("article-html");
+    expect(markdown).toContain("## Cached");
+    expect(markdown).toContain("Body text here");
   });
 });
