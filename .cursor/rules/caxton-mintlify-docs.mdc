@@ -1,0 +1,30 @@
+---
+description: Voice and structure for Mintlify Caxton product docs under mintlify-docs/
+globs: mintlify-docs/**
+alwaysApply: false
+---
+
+# Caxton Mintlify docs (`mintlify-docs/`)
+
+Canonical **customer-facing** Caxton docs. Live: `https://caxton.alesanchezr.com`. Also: `https://caxton-alesanchezr.mintlify.site`. Local preview: `npm run docs:caxton`.
+
+## Tabs
+
+- **Docs** — site owners: introduction, installation, Marketplace getting started, connect one Grok Bot, legal. Short steps, plain English. No seal essays, swarm CoS jargon, or contributor checkout as the hero path.
+- **Advanced** — stewards/operators/staff: swarm, connection tokens, evals/skills, migrate to npx, developer install, and staff job guides. Still plain English first; paths and env names OK when needed.
+
+Primary Docs pages may end with one line pointing at the **Advanced** tab. Do not dump Advanced content into Docs pages.
+
+## When editing
+
+1. Update `docs.json` navigation when adding, renaming, or removing pages.
+2. Keep Docs pages step-count short; put depth under Advanced.
+3. Do **not** invent DigitalOcean support for Caxton — DO hosts the Droplet; Caxton support is GitHub Issues.
+4. Installation must stay honest: Marketplace Deploy when live; private snapshot until the listing is approved.
+5. Connect Grok Bot (Docs) = happy path only; tokens / swarm / evals stay Advanced.
+6. Legal pages: update **Last updated** when terms or privacy substance changes; MIT links to GitHub `LICENSE`.
+7. Do not grow parallel full guides under stubbed `docs/` paths — those folders are stubs only.
+
+## Validate
+
+From repo root: `npm run docs:caxton:validate` (or `npm run validate` inside `mintlify-docs/`).

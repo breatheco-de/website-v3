@@ -1,0 +1,14 @@
+{
+  "name": "mintlify-docs",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Canonical Caxton product documentation (Mintlify)",
+  "scripts": {
+    "dev": "mintlify dev",
+    "validate": "mintlify validate",
+    "broken-links": "mintlify broken-links"
+  },
+  "devDependencies": {
+    "mintlify": "^4.3.177"
+  }
+}

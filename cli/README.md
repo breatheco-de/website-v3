@@ -60,7 +60,7 @@ After the agent successfully connects (first MCP `initialize`), Caxton prints a 
 
 **New install:** finish mandatory setup (site name + localhost host + first admin) via Debug bubble, CLI prompts, or MCP `apply_site_setup`. Seal waits until the mandatory set is complete; the connection token is shown once for optional MCP.
 
-**Dev mint:** `npx caxton-cms token` (or `token --user <name>`; project folder; Caxton stopped). Refused in production only — sealed installs can still rotate the local token (does not reopen UI bootstrap). Same token unlocks staff sign-in and MCP for the local bootstrap user. See [docs/local-connection-token.md](../docs/local-connection-token.md).
+**Dev mint:** `npx caxton-cms token` (or `token --user <name>`; project folder; Caxton stopped). Refused in production only — sealed installs can still rotate the local token (does not reopen UI bootstrap). Same token unlocks staff sign-in and MCP for the local bootstrap user. See [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens).
 
 New projects default to `PORT=5050` (macOS AirPlay often owns `:5000`). Always open `http://127.0.0.1:<port>` — not `localhost` — when testing on a Mac.
 
@@ -68,4 +68,4 @@ Do not put trycloudflare URLs into `.env` — they change every restart; Caxton 
 
 ## Production
 
-`caxton-cms --production` wraps `scripts/start-production.sh` when present. Pin the package version in deploys. See [docs/migrate-to-npx-caxton.md](../docs/migrate-to-npx-caxton.md).
+`caxton-cms --production` wraps `scripts/start-production.sh` when present. Pin the package version in deploys. See [https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton).

@@ -17,6 +17,7 @@ import {
   SLUG_CHECK_MAX_ROWS,
 } from "../page-slug-identity";
 import { encodeFunctionMapping } from "@shared/functionEncoding";
+import { toContentRootName } from "@shared/paths";
 
 import * as fs from "fs";
 import * as path from "path";
@@ -274,8 +275,10 @@ function getContentRoot(res: Response): string {
   return (res.locals.site as any)?.contentRoot ?? getDefaultContentRoot();
 }
 function getContentRootName(res: Response): string {
-  const cr = getContentRoot(res);
-  return path.isAbsolute(cr) ? path.relative(process.cwd(), cr) : cr;
+  const fromSite = (res.locals.site as { contentRootName?: string } | undefined)?.contentRootName;
+  if (fromSite && !fromSite.includes("..")) return fromSite;
+  // Do not use path.relative(process.cwd(), …) — on VPS that becomes ../../current/site_*
+  return toContentRootName(getContentRoot(res));
 }
 /** Event-store site key (what the applier reads events under). */
 function getSiteKey(res: Response): string {

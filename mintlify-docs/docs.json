@@ -1,0 +1,96 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Caxton",
+  "description": "Self-hosted agentic CMS — install, connect Grok Bot, and run your marketing site.",
+  "colors": {
+    "primary": "#2D9F6D",
+    "light": "#3CB87F",
+    "dark": "#248A5C"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.png",
+    "dark": "/logo/dark.png"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Docs",
+        "icon": "book-open",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "introduction",
+              "installation",
+              "marketplace/getting-started",
+              "agents/connect-grok-bot"
+            ]
+          },
+          {
+            "group": "Legal",
+            "pages": [
+              "legal/terms",
+              "legal/privacy"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Advanced",
+        "icon": "screwdriver-wrench",
+        "groups": [
+          {
+            "group": "Operators",
+            "pages": [
+              "advanced/install-the-swarm",
+              "advanced/connection-tokens",
+              "advanced/evals-and-skills",
+              "advanced/agent-skills",
+              "advanced/migrate-to-npx-caxton",
+              "advanced/developer-install"
+            ]
+          },
+          {
+            "group": "Staff",
+            "pages": [
+              "staff/what-the-agent-swarm-can-do",
+              "staff/what-you-can-edit-directly",
+              "staff/asking-caxton-for-reports",
+              "staff/integrations-and-costs"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/breatheco-de/website-v3"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Issues",
+      "href": "https://github.com/breatheco-de/website-v3/issues"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/breatheco-de/website-v3"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/terms",
+      "destination": "/legal/terms"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/legal/privacy"
+    }
+  ]
+}

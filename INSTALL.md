@@ -13,7 +13,7 @@ This document explains how to set up and run **Caxton** (the agentic CMS) locall
 
 No other runtime or containerisation tool is required. The website runs with `npm run dev`. Background jobs need a second terminal: `npm run sidequest`.
 
-**DigitalOcean one-click:** see [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) and [packaging/digitalocean/README.md](packaging/digitalocean/README.md) (private Packer snapshot before Marketplace submit).
+**DigitalOcean one-click:** see [https://caxton.alesanchezr.com/marketplace/getting-started](https://caxton.alesanchezr.com/marketplace/getting-started) and [packaging/digitalocean/README.md](packaging/digitalocean/README.md) (private Packer snapshot before Marketplace submit).
 
 ---
 
@@ -120,8 +120,8 @@ When you run `npx caxton-cms` (or a globally linked `caxton-cms`), the **engine*
 |---|---|---|---|---|---|
 | `WEBLIFY_PROJECT_ROOT` | No | `process.cwd()` | Absolute path to the site project (`sites.yml`, `site_*`, `.env`, `data/`, `.cache/`, `.local/`). Set in the **shell** when the site is not your current directory, e.g. `WEBLIFY_PROJECT_ROOT=/path/to/my-site npx caxton-cms`. The CLI loads `.env` from this directory, so putting the var only inside that `.env` cannot retarget create/resume from elsewhere. | `npx caxton-cms` / linked CLI against a non-cwd site | Site folder with `sites.yml` (or empty folder to create) |
 | `WEBLIFY_PACKAGE_ROOT` | No | Directory of the installed Caxton package | Absolute path to the engine (server, client, shared, `dist/`). Rare override for unusual installs. | Force engine path when package resolution is wrong | Built/installable Caxton tree |
-| `WEBLIFY_ALLOW_CONNECTION_TOKEN_STAFF` | No | unset (off) | **Dev only.** When GitHub staff login is available, set to `1` to allow connection-token staff paste again on a non-production machine. **Ignored in production**; if set while `NODE_ENV`/`WEBLIFY_MODE`/`--production` is production, the process **refuses to start**. See [docs/local-connection-token.md](docs/local-connection-token.md). | Local connection-token staff login | `npx caxton-cms token --user <name>` |
-| `WEBLIFY_CONNECTION_OWNER` | No | `.local/connection-owner` | Local bootstrap username for the connection token (same as the file written by `caxton-cms token`). | Connection-token staff/MCP identity | [docs/local-connection-token.md](docs/local-connection-token.md) |
+| `WEBLIFY_ALLOW_CONNECTION_TOKEN_STAFF` | No | unset (off) | **Dev only.** When GitHub staff login is available, set to `1` to allow connection-token staff paste again on a non-production machine. **Ignored in production**; if set while `NODE_ENV`/`WEBLIFY_MODE`/`--production` is production, the process **refuses to start**. See [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens). | Local connection-token staff login | `npx caxton-cms token --user <name>` |
+| `WEBLIFY_CONNECTION_OWNER` | No | `.local/connection-owner` | Local bootstrap username for the connection token (same as the file written by `caxton-cms token`). | Connection-token staff/MCP identity | [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens) |
 
 ### API Integrations
 

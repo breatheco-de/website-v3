@@ -1,0 +1,32 @@
+---
+description: Keep mintlify-docs in sync when customer-facing Caxton setup or agent connect changes
+alwaysApply: true
+---
+
+# Caxton product docs sync
+
+Customer-facing Caxton docs live in **`mintlify-docs/`** (Mintlify). Canonical: `https://caxton.alesanchezr.com`. Also: `https://caxton-alesanchezr.mintlify.site`. Stubs under `docs/` for migrated guides point at Mintlify only.
+
+## Same-task updates
+
+If your change affects any of the following, update the matching Mintlify page in **the same task** (or the work is incomplete):
+
+| Product surface | Mintlify page |
+|---|---|
+| Marketplace / Droplet setup wizard, finish-setup checklist, domain script, Settings → Server update | `installation.mdx` and/or `marketplace/getting-started.mdx` |
+| Connecting one agent / Grok Bot / MCP URL happy path | `agents/connect-grok-bot.mdx` |
+| Product positioning for buyers | `introduction.mdx` |
+| Terms / privacy for Caxton the product | `legal/terms.mdx` / `legal/privacy.mdx` |
+| Grok swarm bootstrap / CoS / Org Chart install loop | `advanced/install-the-swarm.mdx` |
+| First-admin, connection token, seal | `advanced/connection-tokens.mdx` |
+| Skill packs broadcast / eval ingest UX for operators | `advanced/evals-and-skills.mdx` / `advanced/agent-skills.mdx` |
+| CLI / Packer / contributor install / npx migrate | `advanced/developer-install.mdx` / `advanced/migrate-to-npx-caxton.mdx` |
+| Staff swarm job flows / direct edit / reports / costs | `staff/*.mdx` |
+
+## Do not
+
+- Expand stubbed `docs/` product guides with full content again — edit `mintlify-docs/` instead
+- Claim DigitalOcean supports Caxton software
+- Leave Docs-tab pages as the place for swarm token essays
+
+Pure internal ops (VPS decrypt, runbooks, MCP response essays under `docs/blog/`) can stay in-repo without a Mintlify change unless you deliberately publish them under Advanced.

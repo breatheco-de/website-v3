@@ -12,6 +12,7 @@ A multi-site, content-driven marketing platform: Vite + React (SSR), Express, YA
 - Skills: `.agents/skills/` (also linked at `.claude/skills`). Building a section component or variant, including from a picture: `.agents/skills/internal-new-component/SKILL.md`.
 - Design values: `design_guidelines.md` (pointer to the real sources).
 - MCP server conventions: `mcp-server/agent-conventions.md`; append `mcp-server/agent-changelog.yml` when MCP docs or tools change.
+- Customer-facing Caxton docs live in `mintlify-docs/` (Mintlify; Docs vs Advanced top tabs). Canonical: `https://caxton.alesanchezr.com`. Preview: `npm run docs:caxton`. Update those pages when setup or agent-connect UX changes (`.cursor/rules/caxton-product-docs-sync.mdc`).
 
 ## Hard rules
 

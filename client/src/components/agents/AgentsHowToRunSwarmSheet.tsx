@@ -600,9 +600,33 @@ export function AgentsHowToRunSwarmSheet() {
               </li>
               <li>
                 Official setup guide:{" "}
-                <code className="font-mono">docs/agent-swarm-grok.md</code>. Also{" "}
-                <code className="font-mono">docs/agent-skills.md</code>,{" "}
-                <code className="font-mono">docs/agent-evals-grok.md</code>; harness{" "}
+                <a
+                  href="https://caxton.alesanchezr.com/advanced/install-the-swarm"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Install the swarm
+                </a>
+                . Also{" "}
+                <a
+                  href="https://caxton.alesanchezr.com/advanced/agent-skills"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Agent skills API
+                </a>
+                ,{" "}
+                <a
+                  href="https://caxton.alesanchezr.com/advanced/evals-and-skills"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  Evals and skills
+                </a>
+                ; harness{" "}
                 <a
                   href="https://github.com/breatheco-de/caxton-evals"
                   target="_blank"

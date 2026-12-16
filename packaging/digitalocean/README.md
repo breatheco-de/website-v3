@@ -96,4 +96,4 @@ Packer image builds may still use `./scripts/build-release-tarball.sh` (source t
 | No customer `sites.yml` / site content | Provisional IP → `site_default` empty scaffold |
 | Bootstrap open (no seal) | Mandatory: first admin + site name + host (IP OK); seal via UI/CLI/MCP |
 
-DigitalOcean does not support Caxton — see [docs/marketplace/getting-started.md](../../docs/marketplace/getting-started.md).
+DigitalOcean does not support Caxton — see [https://caxton.alesanchezr.com/marketplace/getting-started](https://caxton.alesanchezr.com/marketplace/getting-started).

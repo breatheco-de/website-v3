@@ -6,7 +6,7 @@ import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
 import type Database from "better-sqlite3";
-import { getPackageRoot, getProjectRoot } from "@shared/paths";
+import { getPackageRoot, getProjectRoot, toContentRootName } from "@shared/paths";
 import { isLiveServer } from "../live-server";
 import { child } from "../logger";
 import {
@@ -182,7 +182,7 @@ export function startMigration(
   }
 
   const env: NodeJS.ProcessEnv = { ...process.env };
-  if (headers.scope === "site") env.MIGRATION_SITE = opts.currentSite;
+  if (headers.scope === "site") env.MIGRATION_SITE = toContentRootName(opts.currentSite);
   else delete env.MIGRATION_SITE;
 
   const done = deps

@@ -1,0 +1,68 @@
+---
+title: "Connect Grok Bot"
+description: "Connect one Grok Bot to Caxton MCP so it can operate your site."
+---
+This page is the **happy path**: one Grok Bot talking to your live Caxton over MCP. For the full multi-bot swarm, connection-token seal details, or evals, open the **Advanced** tab.
+
+## Before you start
+
+1. [Finish installation](/installation) so setup is sealed and you can sign in as staff
+2. Your site must be reachable on the public internet (Droplet IP or domain) — cloud bots cannot call `localhost`
+3. Prefer **GitHub staff login** on a public site after first setup
+
+## 1. Pick the MCP URL
+
+Use a **role connector** so the bot only gets the tools for that job (recommended on production):
+
+```text
+https://YOUR_SITE/mcp/role/ROLE_ID
+```
+
+Examples of role ids depend on what you assigned in **Security → Roles** (for example a content editor or SEO role). Plain `https://YOUR_SITE/mcp` is available for reads; on production, mutating work expects a role connector.
+
+`SITE_URL` on the server must match the public origin you give Grok (used for OAuth).
+
+## 2. Add Caxton as a custom MCP connector in Grok Bot
+
+Exact UI labels in Grok can change; the idea is the same as other MCP hosts:
+
+1. Create or open your Grok Bot
+2. Add a **custom MCP / connector** pointing at the URL from step 1
+3. Complete the browser **Allow** / sign-in flow when prompted (staff account that has that role and MCP access)
+
+You should land back in Grok with the connector active.
+
+## 3. Bootstrap once
+
+In a new chat with that bot, ask it to call **`bootstrap_agent`** once near the start of the run. That loads the playbook and conventions so the agent knows how Caxton expects it to behave.
+
+Then ask for one safe check, for example:
+
+- List sites (if you run more than one)
+- List entries for a content type you already know exists
+
+If that returns data, the connection works.
+
+## 4. What success looks like
+
+| Check | Expected |
+| --- | --- |
+| Connector connected | Bot can call MCP tools without auth errors |
+| `bootstrap_agent` | Returns playbook / conventions (not a hard failure) |
+| One read | `list_sites` or `list_entries` returns your content |
+
+## Common problems
+
+| Symptom | What to try |
+| --- | --- |
+| Bot cannot reach the URL | Confirm the Droplet/domain is public; fix DNS / HTTPS |
+| Auth / Allow fails | Sign in as staff who has the role; enable MCP read (and write if you need mutates) on that user |
+| Tools missing after a role change | Reconnect the connector in Grok so the tool list refreshes |
+| Mutates refused on plain `/mcp` | Switch to `/mcp/role/…` for that agent’s job |
+
+## Next
+
+- Run real edits under review (propose / approve where blast radius is high)
+- When you are ready for Ideator / Writer / Reviewer as separate bots, open **Advanced → Install the swarm**
+
+Need connection tokens, seal behavior, or CLI mint? **Advanced → Connection tokens**.

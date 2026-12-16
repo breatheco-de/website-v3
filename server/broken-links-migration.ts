@@ -11,6 +11,7 @@
 import fs from "fs";
 import path from "path";
 import yaml from "js-yaml";
+import { sameContentRootName, toContentRootName } from "@shared/paths";
 import type { ContentIndex } from "./content-index";
 import { extractInternalLinkHits, type InternalLinkKind } from "./internal-link-hits";
 import { evaluateInternalLinks } from "./internal-link-gate";
@@ -263,9 +264,11 @@ export async function runBrokenLinksMigration(opts: {
   const deps = opts.deps ?? (await defaultDeps());
   let failed = false;
   let matched = false;
+  // Tolerate legacy MIGRATION_SITE=../../current/site_* from VPS cwd/symlink mixups.
+  const siteFilter = opts.site ? toContentRootName(opts.site) : undefined;
 
   for (const s of deps.sites()) {
-    if (opts.site && s.name !== opts.site) continue;
+    if (siteFilter && !sameContentRootName(s.name, siteFilter)) continue;
     matched = true;
     log("site", s.name);
     const absRoot = path.isAbsolute(s.contentRoot) ? s.contentRoot : path.join(process.cwd(), s.contentRoot);
@@ -346,8 +349,8 @@ export async function runBrokenLinksMigration(opts: {
     }
   }
 
-  if (opts.site && !matched) {
-    error("site_not_found", opts.site);
+  if (siteFilter && !matched) {
+    error("site_not_found", siteFilter, opts.site && opts.site !== siteFilter ? `(from ${opts.site})` : "");
     failed = true;
   }
   return { failed };

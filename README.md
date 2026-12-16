@@ -113,7 +113,7 @@ Caxton is the fifth option: **own the repo, keep the editor, let agents help.**
 
 **Built for:** developers who want a real CMS without a database cluster · vibecoders who want agents to edit through a typed interface instead of guessing at HTML · agencies running many client sites from one deployment · marketing teams whose engineers refuse to install WordPress.
 
-Ops spend detail: [docs/staff/caxton-integrations-and-costs.md](docs/staff/caxton-integrations-and-costs.md).
+Ops spend detail: [https://caxton.alesanchezr.com/staff/integrations-and-costs](https://caxton.alesanchezr.com/staff/integrations-and-costs).
 
 ## Quick start
 
@@ -144,15 +144,15 @@ npm run sidequest
 
 Logs are quiet by default. For full engine output: `DEBUG=true npm run dev` or `npx caxton-cms --debug`. See [cli/README.md](cli/README.md) for every flag, including `--agent local` to connect Cursor or Claude Code to your site.
 
-**Production:** pin the engine and start with `npx caxton-cms@<version> --production` (requires `SITE_URL`). Run Sidequest as a separate unit. See **[Migrating from npm run build](docs/migrate-to-npx-caxton.md)**.
+**Production:** pin the engine and start with `npx caxton-cms@<version> --production` (requires `SITE_URL`). Run Sidequest as a separate unit. See **[Migrating from npm run build](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton)**.
 
-**Agentic (dev):** the CLI can mint a localhost MCP connection token (Cursor / Claude Code) or open a Cloudflare tunnel for cloud connectors. Use `--agentic-installation` / `--agent local|cloud`. Connection tokens are local-only — see [docs/local-connection-token.md](docs/local-connection-token.md).
+**Agentic (dev):** the CLI can mint a localhost MCP connection token (Cursor / Claude Code) or open a Cloudflare tunnel for cloud connectors. Use `--agentic-installation` / `--agent local|cloud`. Connection tokens are local-only — see [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens).
 
 ### Next steps
 
 - Every environment variable and production setting: **[INSTALL.md](INSTALL.md)**
 - Running several domains from one deployment: [docs/multi-site.md](docs/multi-site.md)
-- Going to production: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md) and [docs/vps.md](docs/vps.md)
+- Going to production: [https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton) and [docs/vps.md](docs/vps.md)
 
 ## How it works
 
@@ -265,7 +265,7 @@ Caxton is built for a **content swarm** — specialized bots with pinned skills,
 
 Skills live in the engine pack under `agent-skills/<type>/…` (not in `site_*` content git). Each instance pins which playbooks it runs. MCP connectors (`/mcp/role/…`) are how a bot authenticates and which tools it may call — separate from the org-chart type.
 
-Staff job-by-job flows: **[docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md)**.
+Staff job-by-job flows: **[https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do](https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do)**.
 
 ### Set up the swarm
 
@@ -292,11 +292,11 @@ After skills are installed, Ideator / Writer / Reviewer (plus Auditor / Webmaste
 | Go deeper | Link |
 |---|---|
 | Org chart + how-to (in app) | **Agents → Org Chart** |
-| Grok swarm setup (canonical) | [docs/agent-swarm-grok.md](docs/agent-swarm-grok.md) |
-| Staff swarm guide | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
-| Skills HTTP API / bundles | [docs/agent-skills.md](docs/agent-skills.md) |
+| Grok swarm setup (canonical) | [https://caxton.alesanchezr.com/advanced/install-the-swarm](https://caxton.alesanchezr.com/advanced/install-the-swarm) |
+| Staff swarm guide | [https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do](https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do) |
+| Skills HTTP API / bundles | [https://caxton.alesanchezr.com/advanced/agent-skills](https://caxton.alesanchezr.com/advanced/agent-skills) |
 | MCP tools + envelopes | [mcp-server/README.md](mcp-server/README.md) |
-| Local MCP / first-admin | [docs/local-connection-token.md](docs/local-connection-token.md) |
+| Local MCP / first-admin | [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens) |
 
 ## Authentication
 
@@ -305,7 +305,7 @@ Staff sign-in is **GitHub OAuth** when a GitHub App is configured. For localhost
 | | |
 |---|---|
 | **Production** | Prefer GitHub staff login on a public `SITE_URL` |
-| **Local / first install** | Connection token + Become the first admin — [docs/local-connection-token.md](docs/local-connection-token.md) |
+| **Local / first install** | Connection token + Become the first admin — [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens) |
 | **MCP** | Capability grants map to signed-in staff / role connectors; tokens are not long-term production identity |
 
 ## Deploy
@@ -329,12 +329,12 @@ Run **Sidequest** as a separate process/unit so saves stay fast while indexes an
 
 | Target | Notes |
 |---|---|
-| **DigitalOcean 1-Click** | Marketplace path — [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
+| **DigitalOcean 1-Click** | Marketplace path — [https://caxton.alesanchezr.com/marketplace/getting-started](https://caxton.alesanchezr.com/marketplace/getting-started) |
 | **VPS** | Reference deployment — [docs/vps.md](docs/vps.md) |
 | **Docker** | Bring your own image; same `build` + `start` + Sidequest |
 | **Any Node host** | Railway, Fly.io, a spare laptop — web + worker |
 
-Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
+Cutover notes: [https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton).
 
 ## Documentation
 
@@ -345,20 +345,21 @@ Cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
 | Run several sites from one deployment | [docs/multi-site.md](docs/multi-site.md) |
 | Deploy to a VPS | [docs/vps.md](docs/vps.md) |
 | Survive a wiped disk / new VPS (optional open-work backup) | [docs/runbooks/survive-redeploys.md](docs/runbooks/survive-redeploys.md) |
-| One-click on DigitalOcean | [docs/marketplace/getting-started.md](docs/marketplace/getting-started.md) |
+| One-click on DigitalOcean | [https://caxton.alesanchezr.com/marketplace/getting-started](https://caxton.alesanchezr.com/marketplace/getting-started) |
 | Cut a Marketplace engine release (`caxton-v*`) | [packaging/digitalocean/README.md](packaging/digitalocean/README.md#publishing-a-prebuilt-release) |
-| Move production to the Caxton CLI | [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md) |
-| Caxton product terms / privacy | [docs/caxton/](docs/caxton/) |
+| Move production to the Caxton CLI | [https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton) |
+| Caxton product docs (install, Grok Bot, staff, legal) | [Live](https://caxton.alesanchezr.com) · [mintlify-docs/](mintlify-docs/) (`npm run docs:caxton`) |
+| Caxton terms / privacy (stubs → Mintlify) | [docs/caxton/](docs/caxton/) |
 | Store media in Google Cloud Storage | [docs/media-storage.md](docs/media-storage.md) |
 | Put the site behind a CDN | [docs/cloudflare-cdn-setup.md](docs/cloudflare-cdn-setup.md) |
 | Wire up analytics | [docs/gtm-analytics-setup.md](docs/gtm-analytics-setup.md) |
-| First-admin / connection tokens | [docs/local-connection-token.md](docs/local-connection-token.md) |
+| First-admin / connection tokens | [https://caxton.alesanchezr.com/advanced/connection-tokens](https://caxton.alesanchezr.com/advanced/connection-tokens) |
 | Build a new section component | [shared/component-registry/README.md](shared/component-registry/README.md) |
 | Connect an AI agent | [mcp-server/README.md](mcp-server/README.md) |
-| Understand Ideator / Writer / Reviewer | [docs/staff/what-the-agent-swarm-can-do.md](docs/staff/what-the-agent-swarm-can-do.md) |
-| Configure the Grok agent swarm | [docs/agent-swarm-grok.md](docs/agent-swarm-grok.md) |
-| Skill packs and HTTP install | [docs/agent-skills.md](docs/agent-skills.md) |
-| Ask the swarm for reports | [docs/staff/asking-caxton-for-reports.md](docs/staff/asking-caxton-for-reports.md) |
+| Understand Ideator / Writer / Reviewer | [https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do](https://caxton.alesanchezr.com/staff/what-the-agent-swarm-can-do) |
+| Configure the Grok agent swarm | [https://caxton.alesanchezr.com/advanced/install-the-swarm](https://caxton.alesanchezr.com/advanced/install-the-swarm) |
+| Skill packs and HTTP install | [https://caxton.alesanchezr.com/advanced/agent-skills](https://caxton.alesanchezr.com/advanced/agent-skills) |
+| Ask the swarm for reports | [https://caxton.alesanchezr.com/staff/asking-caxton-for-reports](https://caxton.alesanchezr.com/staff/asking-caxton-for-reports) |
 | Work on Caxton with a coding agent | [AGENTS.md](AGENTS.md) |
 | Work in Grok Build / Claude Code cloud (real content) | [docs/cloud-agent-environments.md](docs/cloud-agent-environments.md) |
 

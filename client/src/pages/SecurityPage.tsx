@@ -2260,7 +2260,15 @@ function UsersTab() {
                           </p>
                           <p className="text-muted-foreground">
                             Advanced: `.local/connection-owner`, flag `connectionTokenOwner`, stripped from GCS.
-                            See docs/local-connection-token.md
+                            Read more:{" "}
+                            <a
+                              href="https://caxton.alesanchezr.com/advanced/connection-tokens"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline underline-offset-2"
+                            >
+                              Connection tokens
+                            </a>
                           </p>
                         </TooltipContent>
                       </Tooltip>

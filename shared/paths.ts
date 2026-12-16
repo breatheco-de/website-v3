@@ -58,14 +58,24 @@ export function projectPath(...segments: string[]): string {
 /**
  * Site folder name relative to PROJECT_ROOT (e.g. `site_4geeks-com`).
  * Use this instead of `path.relative(process.cwd(), contentRoot)` — on VPS
- * deploys cwd is the realpath release while PROJECT_ROOT is the `current`
+ * deploys cwd is the realpath release while content lives under the `current`
  * symlink, and mixing them yields a broken `../../current/site_…` path.
  */
 export function toContentRootName(contentRoot: string): string {
   const abs = path.isAbsolute(contentRoot)
     ? contentRoot
     : path.join(getProjectRoot(), contentRoot);
-  return path.relative(getProjectRoot(), abs) || path.basename(abs);
+  const rel = path.relative(getProjectRoot(), abs);
+  if (!rel || rel === ".") return path.basename(abs);
+  // Escape-hatch when cwd realpath ≠ current symlink (migrations UI used to pass this as MIGRATION_SITE).
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return path.basename(abs);
+  return rel.split(path.sep).join("/");
+}
+
+/** Match MIGRATION_SITE / currentSite to a registered site folder (tolerates legacy `../../current/site_*`). */
+export function sameContentRootName(a: string, b: string): boolean {
+  const norm = (s: string) => path.basename(String(s || "").replace(/\\/g, "/").replace(/\/+$/, ""));
+  return Boolean(norm(a)) && norm(a) === norm(b);
 }
 
 export function packagePath(...segments: string[]): string {

@@ -2,8 +2,7 @@
  * Header tags for one-time data migrations in scripts/migrations/NNN_name.ts.
  */
 
-import path from "path";
-import { getProjectRoot } from "@shared/paths";
+import { toContentRootName } from "@shared/paths";
 import { getSiteConfigs } from "../site-config";
 
 export const MIGRATION_FILENAME_RE = /^\d{3}_[\w]+\.ts$/;
@@ -50,8 +49,7 @@ export function parseMigrationHeaders(filename: string, content: string): Migrat
 }
 
 function siteNameFromFolder(folder: string): string {
-  const rel = path.isAbsolute(folder) ? path.relative(getProjectRoot(), folder) : folder;
-  return rel.replace(/^\.\//, "").replace(/[/\\]+$/, "");
+  return toContentRootName(folder);
 }
 
 /** Content folder of the first site in sites.yml; records every `@scope all` migration. */
@@ -61,5 +59,6 @@ export function primarySiteName(): string {
 
 /** Which site's pipeline database records runs of a migration with this scope. */
 export function recordingSiteFor(scope: MigrationScope, currentSite: string): string {
-  return scope === "site" ? currentSite : primarySiteName();
+  // Normalize legacy VPS relative paths (../../current/site_*) so the ledger stays on site_*.
+  return toContentRootName(scope === "site" ? currentSite : primarySiteName());
 }

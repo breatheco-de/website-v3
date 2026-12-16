@@ -1,0 +1,83 @@
+---
+title: "Installation"
+description: "Deploy Caxton on DigitalOcean and finish first-time setup."
+---
+DigitalOcean hosts the Droplet. **DigitalOcean does not support Caxton** — use [GitHub Issues](https://github.com/breatheco-de/website-v3/issues) for Caxton help.
+
+## 1. Create a Droplet
+
+**When the Marketplace listing is live**
+
+[Deploy to DigitalOcean](https://marketplace.digitalocean.com/apps/caxton?action=deploy)
+
+**Until the public listing is approved**
+
+Maintainers build a **private snapshot** with Packer and create a Droplet from that image. Packaging and release steps live in the engine repo under `packaging/digitalocean/` (see **Advanced → Developer install** for links).
+
+After the Droplet boots (about a minute):
+
+1. Open `http://YOUR_DROPLET_IP/` in a browser
+2. You should see the setup wizard until install is finished
+
+## 2. Finish setup
+
+Complete these before the install is “done”:
+
+1. **First admin** — claim the staff account
+2. **Site name** — display / brand name
+3. **Host** — the Droplet IP is fine until you have DNS (`localhost` for local CLI installs)
+
+You can finish through any of these channels (same checklist):
+
+| Channel | How |
+| --- | --- |
+| **UI** | Wizard on `/` (or Debug bubble → first-admin panel) |
+| **CLI** | `npx caxton-cms` prompts for anything still missing |
+| **MCP** | An agent sees what is missing, asks you, then applies setup |
+
+Partial answers are saved. Only a complete mandatory set seals setup. After seal, `/` is the normal site.
+
+**After Finish setup (browser wizard):** you land signed in with staff tools open. Copy the one-time connection token if you need agents later — it is shown once.
+
+Agents must not invent a public domain; keep the IP or `localhost`, or ask you.
+
+## 3. Domain and HTTPS (optional)
+
+After setup:
+
+1. Point the domain’s **A** record at the Droplet IP
+2. SSH in and run:
+
+```bash
+sudo /opt/caxton/marketplace/setup-domain.sh your.domain.com
+```
+
+3. Update the host in Site Manager so it matches your domain, then soft-reload or restart Caxton if needed
+
+## 4. GitHub content sync (optional)
+
+Connect GitHub from staff sync tools so pages commit to a content repo you own. Content stays portable in Git; the Droplet runs the engine. Not required during first setup.
+
+## 5. Lead forms (Turnstile)
+
+The image ships Cloudflare **test** Turnstile keys so the process can start. Replace `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in `/opt/caxton/.env` with your real keys before relying on lead forms, then restart Caxton.
+
+## Update the engine later
+
+Content publish (pages in Git) is separate from engine updates.
+
+1. Sign in as a steward
+2. Open **Settings → Server**
+3. Confirm **Update Caxton** when a new prebuilt release is available
+
+Do **not** use GitHub Actions “Deploy to VPS” for Marketplace Droplets.
+
+## More detail
+
+Droplet finish-setup, domain script, Turnstile, backups, and **Update Caxton**: [Marketplace getting started](/marketplace/getting-started).
+
+## Next
+
+[Connect one Grok Bot](/agents/connect-grok-bot) so an agent can work on your site.
+
+Need the swarm, tokens, or CLI checkout? Open the **Advanced** tab.

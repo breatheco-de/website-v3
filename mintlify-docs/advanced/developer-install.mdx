@@ -1,0 +1,53 @@
+---
+title: "Developer install"
+description: "Contributor checkout, CLI, packaging, and Marketplace engine releases."
+---
+This is **not** the beachhead path for site owners. Owners should start with [Installation](/installation) (Marketplace Droplet or private snapshot).
+
+## Full engine checkout
+
+For contributors working on Caxton itself:
+
+1. Clone [breatheco-de/website-v3](https://github.com/breatheco-de/website-v3)
+2. Follow [**INSTALL.md**](https://github.com/breatheco-de/website-v3/blob/main/INSTALL.md) for env, sites, and local run
+3. Coding agents: start at [**AGENTS.md**](https://github.com/breatheco-de/website-v3/blob/main/AGENTS.md)
+
+Quick fixture checkout (from the engine README):
+
+```bash
+git clone https://github.com/breatheco-de/website-v3.git
+cd website-v3
+npm install
+cp fixtures/ci/sites.fixture.yml sites.yml
+cp -a fixtures/ci/content-4geeks-com site_4geeks-com
+npm test
+```
+
+Do **not** start the app from an agent session unless the human asks — use `npm run dev` yourself.
+
+## CLI package
+
+Production-oriented CLI and migrate notes:
+
+- [`npx caxton-cms`](https://www.npmjs.com/package/caxton-cms)
+- [Migrate to npx Caxton](/advanced/migrate-to-npx-caxton)
+
+Local connection tokens: [Connection tokens](/advanced/connection-tokens).
+
+## Marketplace packaging / private snapshot
+
+Until the public Marketplace listing is approved, maintainers build a private Packer snapshot:
+
+- [packaging/digitalocean/README.md](https://github.com/breatheco-de/website-v3/blob/main/packaging/digitalocean/README.md)
+
+Ship a Droplet engine release from clean `main`:
+
+```bash
+npm run release:caxton -- patch   # optional --push
+```
+
+Stewards on live Marketplace Droplets update via **Settings → Server**, not Actions “Deploy to VPS”.
+
+## MCP deep dive
+
+Role connectors, OAuth, and tool catalog: [mcp-server/README.md](https://github.com/breatheco-de/website-v3/blob/main/mcp-server/README.md).

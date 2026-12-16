@@ -16,7 +16,7 @@ npm run dev
 
 Open http://localhost:5000. See [INSTALL.md](INSTALL.md) for environment variables and content folder bootstrap.
 
-Contributor shortcut for the published CLI surface: `npm run caxton` (same as `npx tsx cli/src/index.ts`). Production cutover notes: [docs/migrate-to-npx-caxton.md](docs/migrate-to-npx-caxton.md).
+Contributor shortcut for the published CLI surface: `npm run caxton` (same as `npx tsx cli/src/index.ts`). Production cutover notes: [https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton](https://caxton.alesanchezr.com/advanced/migrate-to-npx-caxton).
 
 ## Before you open a PR
 

@@ -372,9 +372,34 @@ npm install`}
             ), not for posting results.
           </li>
           <li>
-            Docs: <code className="font-mono">docs/agent-swarm-grok.md</code>,{" "}
-            <code className="font-mono">docs/agent-evals-grok.md</code>,{" "}
-            <code className="font-mono">docs/agent-skills.md</code>; harness README on GitHub.
+            Docs:{" "}
+            <a
+              href="https://caxton.alesanchezr.com/advanced/install-the-swarm"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
+              Install the swarm
+            </a>
+            ,{" "}
+            <a
+              href="https://caxton.alesanchezr.com/advanced/evals-and-skills"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
+              Evals and skills
+            </a>
+            ,{" "}
+            <a
+              href="https://caxton.alesanchezr.com/advanced/agent-skills"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
+              Agent skills API
+            </a>
+            ; harness README on GitHub.
           </li>
         </ul>
       </details>

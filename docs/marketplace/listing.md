@@ -35,12 +35,12 @@ Caxton is a self-hosted marketing CMS: YAML pages in Git, visual staff editing o
 
 ## Links
 
-- Website / product: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/README.md
-- Getting started: https://github.com/breatheco-de/website-v3/blob/main/docs/marketplace/getting-started.md
+- Website / product: https://caxton.alesanchezr.com
+- Getting started: https://caxton.alesanchezr.com/marketplace/getting-started
 - Support URL: https://github.com/breatheco-de/website-v3/issues
 - License: https://github.com/breatheco-de/website-v3/blob/main/LICENSE
-- Terms: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/terms.md
-- Privacy: https://github.com/breatheco-de/website-v3/blob/main/docs/caxton/privacy.md
+- Terms: https://caxton.alesanchezr.com/legal/terms
+- Privacy: https://caxton.alesanchezr.com/legal/privacy
 
 ## Deploy link (after publish)
 
