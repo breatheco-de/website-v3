@@ -31,36 +31,77 @@ jobs:
         env:
           SECRETS_JSON: ${{ toJSON(secrets) }}
           VARS_JSON: ${{ toJSON(vars) }}
+          # Optional. When set (an age recipient public key), secrets are encrypted so the
+          # box's deployer only handles ciphertext; variables (non-secret) stay in the clear.
+          # When empty, behaviour is identical to before (single merged WEBSITE_RUNTIME_B64).
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
         run: |
+          set -euo pipefail
+          if [ -n "${AGE_RECIPIENT:-}" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq age
+          fi
           python3 << 'PY'
           import base64
           import json
           import os
+          import subprocess
 
           prefix = "_WEBSITE_"
           secrets = json.loads(os.environ.get("SECRETS_JSON") or "{}")
           variables = json.loads(os.environ.get("VARS_JSON") or "{}")
+          recipient = (os.environ.get("AGE_RECIPIENT") or "").strip()
           if not isinstance(secrets, dict):
               secrets = {}
           if not isinstance(variables, dict):
               variables = {}
-          merged = dict(variables)
-          merged.update(secrets)
-          out = {}
-          for key, value in merged.items():
-              if not isinstance(key, str) or not key.startswith(prefix):
-                  continue
-              name = key[len(prefix) :]
-              if not name or value is None or str(value) == "":
-                  continue
-              out[name] = str(value)
-          packed = base64.b64encode(json.dumps(out, separators=(",", ":")).encode()).decode("ascii")
-          # Base64 blob is not an exact match for any single secret, so Actions
-          # would not mask it if it leaked into logs. Register it explicitly.
-          print(f"::add-mask::{packed}")
+
+          def pick(source):
+              out = {}
+              for key, value in source.items():
+                  if not isinstance(key, str) or not key.startswith(prefix):
+                      continue
+                  name = key[len(prefix):]
+                  if not name or value is None or str(value) == "":
+                      continue
+                  out[name] = str(value)
+              return out
+
+          def b64(d):
+              return base64.b64encode(json.dumps(d, separators=(",", ":")).encode()).decode("ascii")
+
+          vars_out = pick(variables)
+          secrets_out = pick(secrets)
+          env_lines = []
+
+          if recipient:
+              # Vault mode: variables plaintext (.env.build on the box), secrets encrypted to
+              # the age recipient (.env.age; decrypted at boot by root, never by the deployer).
+              vars_b64 = b64(vars_out)
+              print(f"::add-mask::{vars_b64}")
+              enc = subprocess.run(
+                  ["age", "--armor", "--recipient", recipient],
+                  input=json.dumps(secrets_out, separators=(",", ":")).encode(),
+                  capture_output=True, check=True,
+              ).stdout.decode("ascii")
+              enc_b64 = base64.b64encode(enc.encode("ascii")).decode("ascii")
+              print(f"::add-mask::{enc_b64}")
+              env_lines.append(f"WEBSITE_VARS_B64={vars_b64}")
+              env_lines.append(f"WEBSITE_SECRETS_ENC={enc_b64}")
+              print(f"[runtime-env] vault mode: {len(vars_out)} vars (clear), {len(secrets_out)} secrets (encrypted)")
+          else:
+              # Legacy mode: single merged blob, exactly as before.
+              merged = dict(vars_out)
+              merged.update(secrets_out)
+              packed = b64(merged)
+              # Base64 blob is not an exact match for any single secret, so Actions
+              # would not mask it if it leaked into logs. Register it explicitly.
+              print(f"::add-mask::{packed}")
+              env_lines.append(f"WEBSITE_RUNTIME_B64={packed}")
+              print(f"[runtime-env] legacy mode: packed {len(merged)} keys")
+
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
-              fh.write(f"WEBSITE_RUNTIME_B64={packed}\n")
-          print("[runtime-env] packed", len(out), "keys:", ", ".join(sorted(out)) or "(none)")
+              for line in env_lines:
+                  fh.write(line + "\n")
           PY
 
       # WEBSITE_RUNTIME_B64 stays in the job env for later steps. Do not add
@@ -110,6 +151,21 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           WEBSITE_RUNTIME_B64: ${{ env.WEBSITE_RUNTIME_B64 }}
+          # Vault mode (set only when AGE_RECIPIENT is configured). WEBSITE_VARS_B64 is
+          # non-secret build config (plaintext); WEBSITE_SECRETS_ENC is age-encrypted
+          # ciphertext the deployer cannot read (only root, at boot, decrypts it).
+          WEBSITE_VARS_B64: ${{ env.WEBSITE_VARS_B64 }}
+          WEBSITE_SECRETS_ENC: ${{ env.WEBSITE_SECRETS_ENC }}
+          # Build-time credential for content:pull in vault mode (the box build can no longer
+          # read it from the encrypted runtime secrets). READ-ONLY content-repo token, distinct
+          # from the write-capable runtime token (which stays encrypted in .env.age and never
+          # reaches the deployer). No _WEBSITE_ prefix: workflow-only, never packed into runtime.
+          # Only exported to the remote when vault mode is active.
+          WEBSITE_BUILD_GITHUB_TOKEN: ${{ secrets.GH_CONTENT_READ_TOKEN }}
+          # Low-impact loopback deploy token for content flush/pause. Passed in the clear
+          # (not in the runtime blob) because the deployer legitimately needs only this one.
+          # The app validates the same value via its packed _WEBSITE_DEPLOY_FLUSH_TOKEN.
+          DEPLOY_FLUSH_TOKEN: ${{ secrets._WEBSITE_DEPLOY_FLUSH_TOKEN }}
           DEPLOY_SHA: ${{ github.sha }}
           SKIP_CONTENT_FLUSH: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_content_flush && '1' || '0' }}
           SKIP_RENDER_GATE: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_render_gate && '1' || '0' }}
@@ -120,6 +176,13 @@ jobs:
 
           {
             printf 'export WEBSITE_RUNTIME_B64=%q\n' "$WEBSITE_RUNTIME_B64"
+            printf 'export WEBSITE_VARS_B64=%q\n' "$WEBSITE_VARS_B64"
+            printf 'export WEBSITE_SECRETS_ENC=%q\n' "$WEBSITE_SECRETS_ENC"
+            # Export GITHUB_TOKEN for the build's content:pull only in vault mode.
+            if [ -n "$WEBSITE_VARS_B64" ]; then
+              printf 'export GITHUB_TOKEN=%q\n' "$WEBSITE_BUILD_GITHUB_TOKEN"
+            fi
+            printf 'export DEPLOY_FLUSH_TOKEN=%q\n' "$DEPLOY_FLUSH_TOKEN"
             printf 'export DEPLOY_SHA=%q\n' "$DEPLOY_SHA"
             printf 'export SKIP_CONTENT_FLUSH=%q\n' "$SKIP_CONTENT_FLUSH"
             printf 'export SKIP_RENDER_GATE=%q\n' "$SKIP_RENDER_GATE"

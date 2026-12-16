@@ -28,6 +28,7 @@ import {
 import { checkRemoteOverlap, decideRemoteOverlap, fetchRemoteBlob, githubHeaders } from './auto-commit-overlap';
 import { getAllFolders } from './content-types';
 import { getSiteConfigs, type SiteConfig } from './site-config';
+import { deployHookToken } from './deploy-hook-auth';
 import { child } from "./logger";
 import { formatAutoSyncCommitMessage } from "@shared/git-commit-attribution";
 import { skipAutoCommitForProposalDraft } from "./proposal-draft-push-guard";
@@ -270,9 +271,9 @@ export async function notifyContentDirtiesRequeued(opts: {
   if (files.length === 0) return;
   if (process.env.VITEST) return;
 
-  const secret = process.env.SESSION_SECRET || "";
+  const secret = deployHookToken();
   if (!secret) {
-    log.warn({ files: files.length }, "content requeue skipped: SESSION_SECRET is empty");
+    log.warn({ files: files.length }, "content requeue skipped: no deploy hook token set");
     return;
   }
   const port = process.env.PORT || "5000";

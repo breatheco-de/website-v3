@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express, { type Request, Response, NextFunction } from "express";
+import { acceptsDeployHookToken } from "./deploy-hook-auth";
 import { registerRoutes, startBackgroundSync } from "./routes/index";
 import { setupVite, serveStatic, log } from "./vite";
 import { registerDevViteForHubRender } from "./render-hub-html";
@@ -479,9 +480,9 @@ app.use((req, res, next) => {
   app.post("/api/internal/html-cache/adopt", async (req, res) => {
     const addr = req.socket.remoteAddress || "";
     const loopback = addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
-    const secret = process.env.SESSION_SECRET || "";
     const header = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
-    if (!loopback || !secret || header !== `Bearer ${secret}`) {
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!loopback || !acceptsDeployHookToken(token)) {
       res.status(403).json({ ok: false });
       return;
     }
@@ -501,9 +502,9 @@ app.use((req, res, next) => {
   app.post("/api/internal/content/requeue-dirties", async (req, res) => {
     const addr = req.socket.remoteAddress || "";
     const loopback = addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
-    const secret = process.env.SESSION_SECRET || "";
     const header = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
-    if (!loopback || !secret || header !== `Bearer ${secret}`) {
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!loopback || !acceptsDeployHookToken(token)) {
       res.status(403).json({ ok: false });
       return;
     }
