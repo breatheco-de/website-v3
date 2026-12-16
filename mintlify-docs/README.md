@@ -34,8 +34,8 @@ npm run validate
 ## Mintlify Cloud
 
 - Custom domain: `caxton.alesanchezr.com` (CNAME → `cname.mintlify.builders`)
-- Git source: `breatheco-de/website-v3` branch `Main`, content directory `mintlify-docs`
-- After editing here, commit/push `Main` so Cloud redeploys
+- Git source: `breatheco-de/website-v3` branch `main`, content directory `mintlify-docs`
+- After editing here, commit/push `main` so Cloud redeploys
 
 DigitalOcean does not support Caxton. Product support: [GitHub Issues](https://github.com/breatheco-de/website-v3/issues).
 
