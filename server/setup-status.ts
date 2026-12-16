@@ -182,8 +182,16 @@ export function getSetupStatus(projectRoot: string = getProjectRoot()): SetupSta
     (answers.siteName?.trim() || null) ??
     (brandTitle && brandTitle !== "My site" ? brandTitle : null);
   const hostKey = answers.hostKey?.trim() || fromYml?.domain || null;
-  // Machine provisional may write hostKey without confirmation — only hostConfirmed counts.
-  const hostConfirmed = answers.hostConfirmed === true;
+  // Provisional Marketplace first-boot writes hostKey without confirmation — only an
+  // explicit answers.hostConfirmed (or a mature/sealed install) counts as done.
+  // Mature VPS / production sites never ran the WordPress-style wizard, so they have
+  // sites.yml + admin (often sealed) but no .local/setup-answers.json. Without this
+  // grandfather, MCP mutates falsely block forever with missing=["host_key"].
+  const hostConfirmedExplicit = answers.hostConfirmed === true;
+  const hostConfirmedMature =
+    Boolean(hostKey) &&
+    (isBootstrapSealed(projectRoot) || (hasAdmin && !isMarketplaceEnv()));
+  const hostConfirmed = hostConfirmedExplicit || hostConfirmedMature;
 
   const missing: SetupMandatoryId[] = [];
   if (!hasAdmin) missing.push("admin");

@@ -11,7 +11,7 @@ import remarkMath from "remark-math";
 import remarkRehype from "remark-rehype";
 import rehypeRaw from "rehype-raw";
 import rehypeKatex from "rehype-katex";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypePrettyCode from "rehype-pretty-code";
 import rehypeStringify from "rehype-stringify";
@@ -23,6 +23,7 @@ import {
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
+import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
 import { child } from "./logger";
 
 const log = child({ module: "markdown-enhance" });
@@ -42,72 +43,6 @@ const prettyCodeOptions = {
   keepBackground: false,
   defaultLang: "plaintext",
 } as const;
-
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [
-    ...(defaultSchema.tagNames ?? []),
-    "iframe",
-    "video",
-    "source",
-    "figure",
-    "figcaption",
-    "div",
-    "span",
-  ],
-  attributes: {
-    ...defaultSchema.attributes,
-    code: [
-      ...(defaultSchema.attributes?.code ?? []),
-      "className",
-      "dataLanguage",
-      "dataTheme",
-      "dataMeta",
-      ["className", /^language-/],
-      ["className", /^line$/],
-    ],
-    span: [
-      ...(defaultSchema.attributes?.span ?? []),
-      "className",
-      "style",
-      "dataLine",
-      ["className", /^katex/],
-      ["className", /^math/],
-    ],
-    pre: [
-      ...(defaultSchema.attributes?.pre ?? []),
-      "className",
-      "style",
-      "dataLanguage",
-      "dataTheme",
-      "tabIndex",
-    ],
-    figure: ["dataRehypePrettyCodeFigure", "className"],
-    figcaption: ["dataRehypePrettyCodeTitle", "className"],
-    div: [
-      ...(defaultSchema.attributes?.div ?? []),
-      "className",
-      "dataArticleAlert",
-      "role",
-      ["className", /^katex/],
-    ],
-    p: [...(defaultSchema.attributes?.p ?? []), "className"],
-    iframe: ["src", "width", "height", "allowFullScreen", "allow", "title", "frameBorder"],
-    video: ["src", "controls", "width", "height", "poster", "autoPlay", "loop", "muted"],
-    source: ["src", "type"],
-    "*": [
-      ...((defaultSchema.attributes as Record<string, unknown>)?.["*"] as unknown[] ?? []),
-      "className",
-      "dataLanguage",
-      "dataTheme",
-      "dataLine",
-      "dataRehypePrettyCodeFigure",
-      "style",
-      "ariaHidden",
-      "ariaLabel",
-    ],
-  },
-};
 
 function hashContent(markdown: string): string {
   return createHash("sha256")
@@ -301,7 +236,7 @@ async function buildProcessor(flags: MarkdownPlugins) {
     .use(rehypeRaw);
   if (flags.katex) chain = chain.use(rehypeKatex, rehypeKatexOptions);
   chain = chain
-    .use(rehypeSanitize, sanitizeSchema as Parameters<typeof rehypeSanitize>[0])
+    .use(rehypeSanitize, articleSanitizeSchema as Parameters<typeof rehypeSanitize>[0])
     .use(rehypeSlug)
     .use(rehypeGeekchart);
   if (flags.shiki) {

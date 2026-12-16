@@ -1,5 +1,22 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { FileCode, List, Maximize2, Minimize2, Pencil, Save, X } from "lucide-react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useCallback,
+  type ComponentProps,
+} from "react";
+import {
+  FileCode,
+  List,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Save,
+  Undo2,
+  Wand2,
+  X,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +47,8 @@ import type { Element as HastElement } from "hast";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import {
   MermaidFenceChart,
   collectHastText,
@@ -42,11 +61,18 @@ import {
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
+import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
+import {
+  htmlToMarkdown,
+  isHtmlHeavy,
+  isNearEmptyMarkdown,
+} from "@/lib/html-to-markdown";
 import { ItemEditModal, type EditorConfig } from "@/components/databases/ItemEditModal";
 import { getDebugToken, resolveAuthorName } from "@/hooks/useDebugAuth";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import {
+  isExactEntryMarkdownBinding,
   parseExactEntryMarkdownBinding,
   shouldConfirmEntryUnbindOnSave,
 } from "./markdownEntryBinding";
@@ -683,15 +709,20 @@ function MarkdownEditorModal({
   onChange,
   guardExactEntryUnbind = false,
 }: MarkdownEditorModalProps) {
+  const { toast } = useToast();
   const [draft, setDraft] = useState(value);
   const [showPreview, setShowPreview] = useState(true);
   const [unbindConfirmOpen, setUnbindConfirmOpen] = useState(false);
+  const [convertConfirmOpen, setConvertConfirmOpen] = useState(false);
+  const [preConvertDraft, setPreConvertDraft] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (open) {
       setDraft(value);
       setUnbindConfirmOpen(false);
+      setConvertConfirmOpen(false);
+      setPreConvertDraft(null);
     }
   }, [open, value]);
 
@@ -703,6 +734,7 @@ function MarkdownEditorModal({
 
   const applySave = () => {
     onChange(draft);
+    setPreConvertDraft(null);
     onOpenChange(false);
   };
 
@@ -715,7 +747,53 @@ function MarkdownEditorModal({
   };
 
   const handleCancel = () => {
+    setPreConvertDraft(null);
     onOpenChange(false);
+  };
+
+  const isExactBinding = isExactEntryMarkdownBinding(draft);
+  const showConvert =
+    isHtmlHeavy(draft) && !isExactBinding;
+  const canUndoConvert = preConvertDraft !== null;
+
+  const runConvert = () => {
+    setConvertConfirmOpen(false);
+    try {
+      const { markdown, strippedUnsafe } = htmlToMarkdown(draft);
+      if (isNearEmptyMarkdown(markdown)) {
+        toast({
+          title: "Could not convert to Markdown",
+          description: "The result was empty or nearly empty. Your draft was left unchanged.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setPreConvertDraft(draft);
+      setDraft(markdown);
+      if (strippedUnsafe) {
+        toast({
+          title: "Converted to Markdown",
+          description: "Removed unsafe HTML (scripts or handlers). Review the preview before saving.",
+        });
+      } else {
+        toast({
+          title: "Converted to Markdown",
+          description: "Review the preview before saving.",
+        });
+      }
+    } catch {
+      toast({
+        title: "Could not convert to Markdown",
+        description: "Conversion failed. Your draft was left unchanged.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleUndoConvert = () => {
+    if (preConvertDraft === null) return;
+    setDraft(preConvertDraft);
+    setPreConvertDraft(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -747,6 +825,15 @@ function MarkdownEditorModal({
   const wordCount = draft.trim() ? draft.trim().split(/\s+/).length : 0;
   const hasChanges = draft !== value;
   const previewMarkdown = useMemo(() => normalizeMathDelimiters(draft), [draft]);
+  const previewRehypePlugins = useMemo(
+    () =>
+      [
+        rehypeRaw,
+        [rehypeKatex, rehypeKatexOptions],
+        [rehypeSanitize, articleSanitizeSchema],
+      ] as NonNullable<ComponentProps<typeof ReactMarkdown>["rehypePlugins"]>,
+    [],
+  );
 
   return (
     <>
@@ -778,6 +865,30 @@ function MarkdownEditorModal({
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {canUndoConvert && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleUndoConvert}
+                    data-testid="button-undo-html-convert"
+                  >
+                    <Undo2 className="mr-1.5 h-3.5 w-3.5" />
+                    Undo convert
+                  </Button>
+                )}
+                {showConvert && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setConvertConfirmOpen(true)}
+                    data-testid="button-convert-html-to-markdown"
+                  >
+                    <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+                    Convert to Markdown
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
@@ -855,7 +966,7 @@ function MarkdownEditorModal({
                   <div className="p-6 prose-preview">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm, [remarkMath, remarkMathOptions]]}
-                      rehypePlugins={[[rehypeKatex, rehypeKatexOptions]]}
+                      rehypePlugins={previewRehypePlugins}
                       components={{
                         code: ({ className, children, node, ...props }) => {
                           if (isMermaidCodeNode(node)) {
@@ -925,6 +1036,36 @@ function MarkdownEditorModal({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={convertConfirmOpen} onOpenChange={setConvertConfirmOpen}>
+        <AlertDialogContent data-testid="dialog-convert-html-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Convert HTML to Markdown?</AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2">
+              <span className="block">
+                This body looks like HTML. Convert turns it into Markdown for easier editing.
+                Some HTML-only styling may not carry over, and unsafe markup (scripts, event
+                handlers) will be removed. Allowed embeds such as videos may stay as HTML.
+              </span>
+              <span className="block">
+                Review the preview before you save. You can undo the convert until you save or
+                close.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-convert-html-cancel">
+              Keep editing
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={runConvert}
+              data-testid="button-convert-html-confirm"
+            >
+              Convert
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={unbindConfirmOpen} onOpenChange={setUnbindConfirmOpen}>
         <AlertDialogContent data-testid="dialog-markdown-unbind-confirm">

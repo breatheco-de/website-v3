@@ -5,6 +5,17 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-16"
+    summary: "Mature installs no longer false-block MCP mutates on host_key"
+    agent_impact:
+      - "setup incomplete missing host_key only applies to Marketplace / unsealed first-boot. Sealed or non-Marketplace installs with admin + sites.yml host are complete — content mutates work without apply_site_setup."
+      - "If bootstrap still reports incomplete, ask the human; never invent a public domain. Do not retry apply_site_setup on mature production."
+      - "Stress: skip (setup gate / status only; harness is read-only)."
+    tools_changed: false
+    paths:
+      - server/setup-status.ts
+      - mcp-server/agent-conventions.md
+      - mcp-server/lib/mcp-playbook.ts
   - date: "2026-12-14"
     summary: "Remove LeadForm plan-ready poll after grant_free_plan (LearnPack refreshes consumables)"
     agent_impact:

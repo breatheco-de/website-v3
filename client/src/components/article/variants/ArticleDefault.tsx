@@ -11,7 +11,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeRaw from "rehype-raw";
 import rehypeKatex from "rehype-katex";
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import rehypeSanitize from "rehype-sanitize";
 import { useLocation } from "wouter";
 import type { ArticleSection } from "@shared/schema";
 import { normalizeFlexibleDate } from "@shared/normalizeFlexibleDate";
@@ -21,6 +21,7 @@ import {
   remarkMathOptions,
   rehypeKatexOptions,
 } from "@shared/markdown-math";
+import { articleSanitizeSchema } from "@shared/article-sanitize-schema";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -795,72 +796,6 @@ export function Article({ data }: ArticleProps) {
   );
 }
 
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [
-    ...(defaultSchema.tagNames ?? []),
-    "iframe",
-    "video",
-    "source",
-    "figure",
-    "figcaption",
-    "div",
-    "span",
-  ],
-  attributes: {
-    ...defaultSchema.attributes,
-    code: [
-      ...(defaultSchema.attributes?.code ?? []),
-      ["className", /^language-/],
-      ["className", /^line$/],
-      "dataLanguage",
-      "dataTheme",
-      "dataMeta",
-    ],
-    span: [
-      ...(defaultSchema.attributes?.span ?? []),
-      "className",
-      "style",
-      "dataLine",
-      ["className", /^katex/],
-      ["className", /^math/],
-    ],
-    pre: [
-      ...(defaultSchema.attributes?.pre ?? []),
-      "className",
-      "style",
-      "dataLanguage",
-      "dataTheme",
-      "tabIndex",
-    ],
-    figure: ["dataRehypePrettyCodeFigure", "className"],
-    figcaption: ["dataRehypePrettyCodeTitle", "className"],
-    div: [
-      ...(defaultSchema.attributes?.div ?? []),
-      "className",
-      "dataArticleAlert",
-      "role",
-      ["className", /^katex/],
-    ],
-    p: [...(defaultSchema.attributes?.p ?? []), "className"],
-    iframe: ["src", "width", "height", "allowFullScreen", "allow", "title", "frameBorder"],
-    video: ["src", "controls", "width", "height", "poster", "autoPlay", "loop", "muted"],
-    source: ["src", "type"],
-    "*": [
-      ...((defaultSchema.attributes as Record<string, unknown>)?.["*"] as unknown[] ?? []),
-      "className",
-      "style",
-      "dataLanguage",
-      "dataTheme",
-      "dataLine",
-      "dataRehypePrettyCodeFigure",
-      "dataArticleAlert",
-      "ariaHidden",
-      "ariaLabel",
-    ],
-  },
-};
-
 function getDataLanguage(props: Record<string, unknown>): string | undefined {
   const raw =
     props["data-language"] ??
@@ -930,7 +865,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   const rehypePlugins = (
     isEnhanced
       ? [rehypeRaw]
-      : [rehypeRaw, [rehypeKatex, rehypeKatexOptions], [rehypeSanitize, sanitizeSchema]]
+      : [rehypeRaw, [rehypeKatex, rehypeKatexOptions], [rehypeSanitize, articleSanitizeSchema]]
   ) as ComponentProps<typeof ReactMarkdown>["rehypePlugins"];
 
   return (
