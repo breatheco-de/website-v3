@@ -13,15 +13,20 @@ Operator checklist for `4geeksacademy.com` / `www.4geeksacademy.com` (not `fl.`)
 
 Zone: `4geeksacademy.com`.
 
-Bulk Redirect Lists are **not** available on the Free plan for this zone. The locked inventory is implemented as a **Single Redirect Rules** ruleset ordered as:
+Bulk Redirect Lists are **not** available on the Free plan for this zone.
 
-1. **Inventory preserve** — apex + www, region ≠ FL (plus search bots), path in the high-hit list → `https://4geeks.com` + same path, **302**, preserve query.
-2. **ES locale home** — apex + www, region ≠ FL, path starts with `/es` → `https://4geeks.com/es/inicio`.
-3. **EN locale home** — apex + www, region ≠ FL → `https://4geeks.com/en/home`.
+**Intended edge policy (do not send live pages to locale home):**
+
+1. **Single Redirect Rule** — apex + www, region ≠ FL (plus search bots) → `concat("https://4geeks.com", http.request.uri.path)`, **302**, preserve query.  
+   So `/en/location/miami-usa` stays Miami on 4geeks.com — **not** `/en/home`.
+   **Exclude** `/private*`, `/assets*`, and `/api*` — staff UI, static assets, and same-origin APIs (e.g. `/api/staff/session/exchange`) must stay on academy; geo-redirecting `/api` caused auth redirect loops.
+2. **Best-page remaps** for legacy paths that 404 or land wrong on same-path live in `site_4geeks-com/custom-redirects.yml` (locations, programs, contact, GeekFORCE, etc.). Home only when the legacy URL *is* a homepage alias (`/us/index`).
+
+If the ruleset still has separate “unmapped → `/en/home` / `/es/inicio`” rules, replace them with the path-preserve rule above (API token needs Rulesets **Edit**; read-only tokens return 403 on PUT).
 
 Reference CSV (Bulk-compatible if the zone upgrades): [`florida-geo-bulk-redirects.csv`](./florida-geo-bulk-redirects.csv).
 
-Re-verify destinations with `curl -sI -A 'Mozilla/5.0'` before changing rules (expect final **200**; one hop to a canonical path is OK).
+Re-verify with `curl -sI -A 'Mozilla/5.0'` (expect final **200** on the best page; one hop OK).
 
 ## Florida dead URLs (academy CMS)
 
