@@ -17,6 +17,7 @@
     "evaluator-core@v1.0": "03a43f3f7880aa6b2eb52939ca36b40dcd60dbcd03bbae3cc1a385873aaeb2dd",
     "evaluator-core@v1.1": "7b0a62eed2b1f665fc2fc74e838ede4c3f8361c1e386827ef245b1a7c9415cf9",
     "evaluator-core@v1.2": "5d43f235ef6659ac9d03ab5fa64c184b0d1fe4050365ad26656f1319f8b3e1fd",
-    "orchestrator-core@v1.1": "4bb9d9be35eec9a47b9f32ff3c0b44b989d1bd8d50543f3333c62a8b1fd255f3"
+    "orchestrator-core@v1.1": "4bb9d9be35eec9a47b9f32ff3c0b44b989d1bd8d50543f3333c62a8b1fd255f3",
+    "orchestrator-core@v1.2": "9a8b5163efb07969c4b52683c650fd925472cdc1614288b6b6f99c09c5b33c1c"
   }
 }
