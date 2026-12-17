@@ -27,7 +27,7 @@ Lee cada archivo cuando llegues al paso que lo necesita, no todos al inicio.
 ## Cómo pensar (léelo antes de empezar)
 
 1. **Aceptada, escrita y publicada son tres estados distintos.** Una idea aceptada solo reserva un slug. Un edit terminado puede haber creado solo un draft. Confirma cada estado por separado y nunca lo infieras de una fecha. El campo `updated_at` del inventario no cambia al aplicar un edit: una página con `updated_at` de 2023 puede tener el contenido de ayer.
-2. **Cada afirmación se puede rastrear.** Cada dato lleva su ID de propuesta (8 caracteres bastan), su URL o su fecha. Si no leíste algo, escribe que no lo leíste. Un reporte con huecos declarados es más útil que uno completo con huecos escondidos.
+2. **Cada afirmación se puede rastrear.** Cada dato lleva su ID de propuesta (8 caracteres bastan), su URL o su fecha. Si no leíste algo, escribe que no lo leíste. Un reporte con huecos declarados es más útil que uno completo con huecos escondidos. Cada propuesta que menciones, en el documento y en la línea del chat, lleva un emoji: ⬆️ si crea una entrada nueva, ✏️ si actualiza una entrada existente.
 3. **Atribuye la falla al eslabón correcto.** Entre una idea y una página publicada intervienen el proponente, el revisor que aceptó, el writer y a veces un fixer. Una idea aceptada con una contradicción abierta es falla del gate de revisión, aunque el proponente la haya archivado. Un número sin fuente en el texto es del writer. Escribe quién falló y qué debe aprender.
 4. **Juzga contra el estándar del sitio, no contra tu gusto.** Los criterios están en `references/review-criteria.md`. Si no puedes citar el criterio que una pieza incumple, no lo señales como falla.
 5. **Prioriza por el costo de no actuar.** El orden es: falsedad publicada o riesgo de regresión, dinero perdido (tráfico pagado hacia 404 o landings desalineadas), lanzamientos que pierden valor cada día, higiene del backlog y, al final, mejoras de calidad.
@@ -173,4 +173,5 @@ Estas políticas salen de decisiones del equipo. Si una pieza o idea las contrad
 - [ ] Los bloqueos no leídos están marcados como tales.
 - [ ] No hay guiones largos ni cifras sin fuente en el texto del reporte.
 - [ ] Las acciones del día son seis o menos y tienen responsable.
+- [ ] Cada propuesta mencionada lleva ⬆️ (entrada nueva) o ✏️ (actualiza una entrada existente).
 - [ ] El chat contiene una sola línea con el enlace al documento.
