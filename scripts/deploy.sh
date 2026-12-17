@@ -420,41 +420,10 @@ copy_prior_env() {
 # ciphertext for the secrets; the dedicated website-decrypt account decrypts .env.age at
 # service start into /run/website/env. No plaintext .env is written in this mode.
 write_env_vault() {
-  local build_dest="$RELEASE/.env.build"
-  local age_dest="$RELEASE/.env.age"
-  WEBSITE_VARS_B64="${WEBSITE_VARS_B64:-}" BUILD_DEST="$build_dest" python3 <<'PY'
-import base64, json, os, re
-from pathlib import Path
-
-dest = Path(os.environ["BUILD_DEST"])
-raw = (os.environ.get("WEBSITE_VARS_B64") or "").strip()
-data = json.loads(base64.b64decode(raw)) if raw else {}
-if not isinstance(data, dict):
-    data = {}
-
-def bash_assign(name, value):
-    return name + "=" + "'" + str(value).replace("'", "'\"'\"'") + "'"
-
-text = "".join(bash_assign(k, data[k]) + "\n" for k in sorted(data))
-tmp = dest.with_name(".env.build.tmp")
-tmp.write_text(text, encoding="utf-8")
-os.chmod(tmp, 0o644)
-os.replace(tmp, dest)
-print(f"[deploy] wrote {len(data)} build var(s) to .env.build: {', '.join(sorted(data)) or '(none)'}")
-PY
-
-  # Decode the base64 wrapper to the armored age ciphertext. The age private key lives only
-  # in the website-decrypt account, so this ciphertext is useless to anyone else. It is made
-  # world-readable (0644) on purpose: it is non-sensitive (encrypted), and this lets the
-  # website-decrypt service read it at boot regardless of group — the real secret is the key,
-  # not the ciphertext. The DECRYPTED output (/run/website/env) is what we lock down.
-  if [[ -n "${WEBSITE_SECRETS_ENC:-}" ]]; then
-    printf '%s' "$WEBSITE_SECRETS_ENC" | base64 -d > "$age_dest"
-    chmod 644 "$age_dest"
-    echo "[deploy] wrote encrypted secrets to .env.age ($(wc -c < "$age_dest") bytes)"
-  else
-    echo "[deploy] WARNING: vault mode but WEBSITE_SECRETS_ENC is empty; no .env.age written" >&2
-  fi
+  # Logic lives in scripts/vault-write-env.sh (single source of truth shared with the
+  # vault self-test). The release tree is already materialized here (git archive at line
+  # ~235, before write_env at ~553), so the helper exists at this path.
+  "$RELEASE/scripts/vault-write-env.sh" "$RELEASE"
 }
 
 write_env() {
@@ -853,6 +822,12 @@ ln -sfn "releases/$RELEASE_NAME" "$CURRENT_LINK"
 
 restart_website() {
   if systemctl cat website.service >/dev/null 2>/dev/null; then
+    # Clear any crash-loop "failed" latch before restarting. website.service has
+    # Restart=always + a StartLimit; once that trips (e.g. a bad env crash-loops the
+    # app) systemd latches the unit `failed` and REFUSES further starts until
+    # reset-failed. Without this, a rollback restart (below, in rollback()) would be
+    # refused and the box would stay down. No-op when the service is healthy.
+    sudo systemctl reset-failed website 2>/dev/null || true
     # pm2-runtime under website.service supervises web + MCP + Sidequest + Qdrant
     sudo systemctl restart website
   else
