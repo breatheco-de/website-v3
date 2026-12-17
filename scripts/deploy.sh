@@ -423,7 +423,9 @@ write_env_vault() {
   # Logic lives in scripts/vault-write-env.sh (single source of truth shared with the
   # vault self-test). The release tree is already materialized here (git archive at line
   # ~235, before write_env at ~553), so the helper exists at this path.
-  "$RELEASE/scripts/vault-write-env.sh" "$RELEASE"
+  # Invoke via `bash` so this does NOT depend on the extracted file carrying the +x bit
+  # (git archive preserves git's mode; a 100644 helper would otherwise fail with exit 126).
+  bash "$RELEASE/scripts/vault-write-env.sh" "$RELEASE"
 }
 
 write_env() {
