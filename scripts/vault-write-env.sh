@@ -4,9 +4,8 @@
 #   <dir>/.env.build  <- WEBSITE_VARS_B64   (non-secret GitHub variables, base64 JSON -> bash assigns)
 #   <dir>/.env.age    <- WEBSITE_SECRETS_ENC (age ciphertext; the deployer only ever handles ciphertext)
 #
-# SINGLE SOURCE OF TRUTH: this is called by both scripts/deploy.sh (write_env_vault) and
-# scripts/vault-selftest.sh, so the self-test exercises the exact bytes the real deploy writes.
-# It never prints a secret value — only key NAMES and counts.
+# Called by scripts/deploy.sh (write_env_vault) to materialize the vault env pair for a
+# release. It never prints a secret value — only key NAMES and counts.
 #
 # Usage: WEBSITE_VARS_B64=... WEBSITE_SECRETS_ENC=... vault-write-env.sh <release-dir>
 set -euo pipefail
