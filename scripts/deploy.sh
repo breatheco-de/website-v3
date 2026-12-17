@@ -822,6 +822,12 @@ ln -sfn "releases/$RELEASE_NAME" "$CURRENT_LINK"
 
 restart_website() {
   if systemctl cat website.service >/dev/null 2>/dev/null; then
+    # Clear any crash-loop "failed" latch before restarting. website.service has
+    # Restart=always + a StartLimit; once that trips (e.g. a bad env crash-loops the
+    # app) systemd latches the unit `failed` and REFUSES further starts until
+    # reset-failed. Without this, a rollback restart (below, in rollback()) would be
+    # refused and the box would stay down. No-op when the service is healthy.
+    sudo systemctl reset-failed website 2>/dev/null || true
     # pm2-runtime under website.service supervises web + MCP + Sidequest + Qdrant
     sudo systemctl restart website
   else
