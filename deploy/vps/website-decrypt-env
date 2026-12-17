@@ -36,9 +36,35 @@ umask 027
 [[ -d "$RUNDIR" ]] || mkdir -p "$RUNDIR"
 
 if [[ -f "$CURRENT/.env.age" && -r "$KEY" ]]; then
-  # Decrypt ciphertext -> tmpfs. age writes the output file; tighten the mode after.
-  age --decrypt --identity "$KEY" --output "$OUT" "$CURRENT/.env.age"
-  echo "website-decrypt-env: decrypted $CURRENT/.env.age -> $OUT"
+  # The ciphertext decrypts to a JSON object {KEY: VALUE, ...}. systemd's
+  # EnvironmentFile= parser understands KEY=VALUE lines, NOT JSON — handing it raw
+  # JSON yields ZERO variables (no '=' assignments), so the app boots with no secrets
+  # and start-production.sh exits 1 -> crash loop. We therefore convert the decrypted
+  # JSON to KEY='value' lines here, mirroring the exact bash_assign conversion that
+  # vault-write-env.sh applies to the non-secret variables (symmetry: both the vars
+  # and the secrets travel as JSON and are normalized to KEY=VALUE before systemd).
+  dec="$OUT.json.$$"
+  age --decrypt --identity "$KEY" --output "$dec" "$CURRENT/.env.age"
+  DEC_SRC="$dec" OUT_DEST="$OUT" python3 <<'PY'
+import json, os
+from pathlib import Path
+
+src = Path(os.environ["DEC_SRC"])
+dest = Path(os.environ["OUT_DEST"])
+data = json.loads(src.read_text(encoding="utf-8"))
+if not isinstance(data, dict):
+    raise SystemExit("website-decrypt-env: decrypted secrets are not a JSON object")
+
+def bash_assign(name, value):
+    return name + "=" + "'" + str(value).replace("'", "'\"'\"'") + "'"
+
+text = "".join(bash_assign(k, data[k]) + "\n" for k in sorted(data))
+tmp = dest.with_name(dest.name + ".tmp")
+tmp.write_text(text, encoding="utf-8")
+os.replace(tmp, dest)
+print(f"website-decrypt-env: decrypted + normalized {len(data)} secret(s) -> {dest}")
+PY
+  rm -f "$dec"
 elif [[ -f "$CURRENT/.env" ]]; then
   cp -f "$CURRENT/.env" "$OUT"
   echo "website-decrypt-env: using legacy plaintext $CURRENT/.env (no .env.age yet)"

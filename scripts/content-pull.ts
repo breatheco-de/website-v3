@@ -244,7 +244,18 @@ export async function pullAllSitesContent(
     }
     log("");
   }
-  log("Recovery: set GITHUB_TOKEN in .env, confirm github_repo_url in sites.yml, then retry.");
+  // WEBSITE_VARS_B64 is exported by the deploy only when secrets are encrypted — the same
+  // signal the deploy uses to source GITHUB_TOKEN from GH_CONTENT_READ_TOKEN. Name the
+  // credential the build actually reads so the hint points at the right place to fix.
+  if (process.env.WEBSITE_VARS_B64) {
+    log("Recovery: the GH_CONTENT_READ_TOKEN secret needs READ access to the content repo(s)");
+    log("  above. A 401 usually means it is expired, lacks permission, or — for a");
+    log("  fine-grained PAT on an org — is still pending admin approval.");
+  } else {
+    log("Recovery: set GITHUB_TOKEN in .env with READ access to the content repo. A 401");
+    log("  usually means it is expired or lacks permission.");
+  }
+  log("Confirm github_repo_url in sites.yml, then retry.");
   log("Or use GitHub Sync in the Debug bubble once the server is running.");
 
   return { ok: false, results };
