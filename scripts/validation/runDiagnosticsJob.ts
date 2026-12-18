@@ -391,12 +391,16 @@ export async function runDiagnosticsJob(
       skippedContentTypes?: string[];
     },
   ) => {
+    const shared = opts.contentFiles === allContentFiles;
+    if (shared && !cacheApply.contentFiles) {
+      cacheApply.contentFiles = slimContentFiles(allContentFiles);
+    }
     cacheApply.batches.push({
       validators,
       entryKeys: opts.entryKeys,
       markSiteWide: opts.markSiteWide,
       skippedContentTypes: opts.skippedContentTypes,
-      contentFiles: slimContentFiles(opts.contentFiles),
+      contentFiles: shared ? undefined : slimContentFiles(opts.contentFiles),
     });
   };
 

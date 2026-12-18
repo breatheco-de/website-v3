@@ -128,7 +128,7 @@ async function handleStart(msg: DiagnosticsWorkerStartMessage): Promise<void> {
     }
 
     fs.mkdirSync(path.dirname(resultsPath), { recursive: true });
-    fs.writeFileSync(resultsPath, JSON.stringify(payload, null, 2) + "\n", "utf-8");
+    fs.writeFileSync(resultsPath, JSON.stringify(payload) + "\n", "utf-8");
 
     send({
       type: "completed",

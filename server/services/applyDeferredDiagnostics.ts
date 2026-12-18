@@ -25,7 +25,7 @@ export async function applyDeferredDiagnosticsCache(
   if (payload.hold) return;
   for (const batch of payload.batches) {
     cache.applyValidatorResults(batch.validators, {
-      contentFiles: batch.contentFiles as ContentFile[],
+      contentFiles: (batch.contentFiles ?? payload.contentFiles ?? []) as ContentFile[],
       entryKeys: batch.entryKeys,
       markSiteWide: batch.markSiteWide,
       skippedContentTypes: batch.skippedContentTypes,

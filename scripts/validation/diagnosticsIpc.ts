@@ -47,7 +47,8 @@ export interface DeferredCacheBatch {
   entryKeys?: string[];
   markSiteWide?: boolean;
   skippedContentTypes?: string[];
-  contentFiles: SlimContentFile[];
+  /** Omitted when the batch uses the payload-level `contentFiles`. */
+  contentFiles?: SlimContentFile[];
 }
 
 /**
@@ -56,6 +57,11 @@ export interface DeferredCacheBatch {
  */
 export interface DeferredCacheApply {
   batches: DeferredCacheBatch[];
+  /**
+   * Site file list shared by every batch without its own. Sent once: one copy
+   * per page batch grows pages × pages and overflows the max string length.
+   */
+  contentFiles?: SlimContentFile[];
   markFullRunAt?: string;
   markSiteWideRunAt?: boolean;
   /** database-health / database-singles rows for setByDatabase. No flush here. */

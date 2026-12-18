@@ -4,7 +4,8 @@ Operator checklist for `4geeksacademy.com` / `www.4geeksacademy.com` (not `fl.`)
 
 ## Policy
 
-- **Florida** (`ip.src.region_code eq "FL"`): stay on academy origin.
+- **Florida** (`ip.src.region_code eq "FL"`): stay on academy origin for **non-blog / non-how-to** paths.
+- **Blog and how-to** (all visitors, including FL): leave for **4geeks.com** (same path). Florida CMS fallback catch-alls in `site_4geeks-florida/custom-redirects.yml` send `/en/blog/…`, `/es/blog/…`, `/en/how-to/…`, etc. to `https://4geeks.com…`. Do **not** re-add exact rules that soft-land those URLs on academy `/en/home` or `/es/inicio`. Secondary remaps (wrong category, aliases) live on **4geeks.com** CMS.
 - **Everyone else** (and search bots): leave for **4geeks.com**.
 - Non‑FL path maps live in **Cloudflare only** — do not hardcode in the Vite/Express app.
 - Status: **302** at cutover; flip to **301** after 2–3 days of validation (see below).
@@ -30,7 +31,9 @@ Re-verify with `curl -sI -A 'Mozilla/5.0'` (expect final **200** on the best pag
 
 ## Florida dead URLs (academy CMS)
 
-Floridians who hit a dead academy path must **not** be forced to 4geeks.com. Redirects live in `site_4geeks-florida/custom-redirects.yml` → a **live academy** page or locale home (`/en/home`, `/es/inicio`, `/en/contact-us`, `/en/the-academy`, `/en/upcoming-dates`, `/en/financials`, `/en/location/miami-usa`, `/en/programs/…`).
+Floridians who hit a dead **non-blog / non-how-to** academy path must **not** be forced to 4geeks.com. Redirects live in `site_4geeks-florida/custom-redirects.yml` → a **live academy** page or locale home (`/en/home`, `/es/inicio`, `/en/contact-us`, `/en/the-academy`, `/en/upcoming-dates`, `/en/financials`, `/en/location/miami-usa`, `/en/programs/…`).
+
+Blog and how-to dead paths on academy path-preserve to 4geeks.com; fix wrong landings in `site_4geeks-com/custom-redirects.yml` or the post’s `meta.redirects`.
 
 Push those YAML changes to the content GitHub repo and record `commitSha`.
 
