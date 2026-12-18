@@ -95,6 +95,11 @@ When a warning changes the picture, say it plainly: "saved as a draft — not li
 
 Writes and issue `complete`: `why` (goal in plain English) + `highlights` for big changes (links added, sections changed). Claim / note / summarize: `report` (min 80). Plain values, no JSON/YAML dumps, no "automated MCP" filler. One `agent_session` `summarize` at the end.
 
+Every proposal you mention in a report to staff carries an emoji: ⬆️ when it creates a new entry, ✏️ when it updates an existing entry.
+
+> ⬆️ [How to build an MCP server in Python](https://{{SITE_DOMAIN}}/en/how-to/how-to-build-an-mcp-server-in-python?force_variant=draft) — accepted, waiting for apply
+> ✏️ [Miami Tech Works — How to apply](https://{{SITE_DOMAIN}}/en/scholarship/miami-tech-works?force_variant=draft#how-to-apply) — applied
+
 ### 5d. Do not leave work in chat
 
 Blocked by permissions → `propose_change`, not JSON pasted in chat. Out-of-scope defects you notice → a notes proposal (§7d adjacent findings), not only a chat mention.

@@ -173,7 +173,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "orchestrator-core",
     type: "orchestrator",
     label: "4geeks.com orchestrator",
-    version: "v1.1",
+    version: "v1.2",
     ready: true,
   },
   {
@@ -276,7 +276,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     type: "orchestrator",
     label: "4G CMS",
     skillPins: [
-      { skillId: "orchestrator-core", version: "v1.1" },
+      { skillId: "orchestrator-core", version: "v1.2" },
       { skillId: "daily-content-agent-report", version: "v1.0" },
     ],
   },

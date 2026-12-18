@@ -5,6 +5,17 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-17"
+    summary: "Staff reports tag each proposal ⬆️ new entry / ✏️ update"
+    agent_impact:
+      - "Every proposal mentioned in a report to staff carries an emoji: ⬆️ when it creates a new entry, ✏️ when it updates an existing entry (conventions §5c)."
+      - "Orchestrator skills apply the same rule: orchestrator-core v1.2 (report shape) and daily-content-agent-report v1.0 (draft, in place; document and chat line)."
+    tools_changed: false
+    paths:
+      - mcp-server/agent-conventions.md
+      - mcp-server/lib/mcp-playbook.ts
+      - agent-skills/orchestrator/orchestrator-core/v1.2/SKILL.md
+      - agent-skills/orchestrator/daily-content-agent-report/v1.0/SKILL.md
   - date: "2026-12-16"
     summary: "Internal-link gate blocks redirects and cross-locale links on live save/publish"
     agent_impact:
