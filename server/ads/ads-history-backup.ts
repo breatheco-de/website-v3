@@ -10,7 +10,7 @@
 
 import fs from "fs";
 import path from "path";
-import { toContentRootName } from "@shared/paths";
+import { getProjectRoot, toContentRootName } from "@shared/paths";
 import { CACHE_DIR } from "../db-cache";
 import { child } from "../logger";
 import {
@@ -190,8 +190,10 @@ export function adsHistoryRelPaths(folder: string): { setup: (p: AdsSetupPlatfor
   };
 }
 
-function abs(rel: string): string {
-  return path.join(process.cwd(), rel);
+/** Absolute path on disk for a repo-relative path under `folder`, rooted at the real content root. */
+function absUnder(contentRoot: string | undefined, folder: string, rel: string): string {
+  const root = contentRoot ? path.resolve(getProjectRoot(), contentRoot) : path.join(getProjectRoot(), folder);
+  return path.join(root, path.relative(folder, rel));
 }
 
 function readJson<T>(file: string): T | null {
@@ -228,7 +230,7 @@ export function writeAdsHistoryFiles(site: string, contentRoot: string | undefin
     if (Object.keys(catalog.ads).length === 0 && Object.keys(catalog.campaigns).length === 0) continue;
     const file = exportAdsHistory(catalog);
     out.versions += Object.values(file.ads).reduce((n, a) => n + (a.versions?.length ?? 0), 0);
-    if (writeIfChanged(abs(rel.setup(p)), file)) out.changed.push(rel.setup(p));
+    if (writeIfChanged(absUnder(contentRoot, folder, rel.setup(p)), file)) out.changed.push(rel.setup(p));
   }
   const cutoff = changeLogCutoffMonth(now);
   const kept = new Set<string>();
@@ -239,9 +241,9 @@ export function writeAdsHistoryFiles(site: string, contentRoot: string | undefin
     const changes = readChangeLogFile(f.file);
     out.changes += changes.length;
     const target = `${rel.changesDir}/${name}`;
-    if (writeIfChanged(abs(target), changes)) out.changed.push(target);
+    if (writeIfChanged(absUnder(contentRoot, folder, target), changes)) out.changed.push(target);
   }
-  const changesAbs = abs(rel.changesDir);
+  const changesAbs = absUnder(contentRoot, folder, rel.changesDir);
   if (fs.existsSync(changesAbs)) {
     for (const name of fs.readdirSync(changesAbs)) {
       const m = /^(meta|google)-(\d{4}-\d{2})\.json$/.exec(name);
@@ -304,7 +306,7 @@ export function restoreAdsHistoryIfMissing(site: string, contentRoot: string | u
   try {
     const catalog = loadAdsSetup(site, platform);
     if (catalogLacksHistory(catalog)) {
-      const backup = readJson<AdsHistoryBackupFile>(abs(rel.setup(platform)));
+      const backup = readJson<AdsHistoryBackupFile>(absUnder(contentRoot, folder, rel.setup(platform)));
       if (backup && backup.platform === platform && backup.format === ADS_HISTORY_FORMAT) {
         const n = mergeAdsHistory(catalog, backup, now.toISOString());
         if (n.ads + n.campaigns > 0) {
@@ -315,7 +317,7 @@ export function restoreAdsHistoryIfMissing(site: string, contentRoot: string | u
       }
     }
     if (listChangeLogFiles(site).length === 0) {
-      const dir = abs(rel.changesDir);
+      const dir = absUnder(contentRoot, folder, rel.changesDir);
       if (fs.existsSync(dir)) {
         for (const name of fs.readdirSync(dir)) {
           if (!/^(meta|google)-\d{4}-\d{2}\.json$/.test(name)) continue;

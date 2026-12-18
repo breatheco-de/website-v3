@@ -43,6 +43,7 @@ import { clearSiteSqliteCacheForTests, getSiteSqlite } from "../db";
 import { buildServerPageTracking } from "../tracking-page-context";
 import { getSiteConfigs } from "../site-config";
 import type { ContentEvent } from "./types";
+import { toContentRootName } from "@shared/paths";
 
 const TEST_SITE = `site_event-webhooks-test-${Date.now()}`;
 
@@ -1329,7 +1330,7 @@ describe("event-webhooks", () => {
     vi.mocked(getSiteConfigs).mockReturnValue([
       { domain: "test.example", contentFolder: tmpRoot },
     ]);
-    const site = path.relative(process.cwd(), tmpRoot);
+    const site = toContentRootName(tmpRoot);
     const event = baseEvent({
       type: "entry_common_saved",
       site,
@@ -1392,7 +1393,7 @@ describe("event-webhooks", () => {
     vi.mocked(getSiteConfigs).mockReturnValue([
       { domain: "test.example", contentFolder: tmpRoot },
     ]);
-    const site = path.relative(process.cwd(), tmpRoot);
+    const site = toContentRootName(tmpRoot);
     const dir = path.join(tmpRoot, "workshop", "el-mapa");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(

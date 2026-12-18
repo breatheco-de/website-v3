@@ -97,6 +97,7 @@ describe("renameContentSlug ownership and routing checks", () => {
       locale: "es",
       newSlug: "tutoriales-interactivos",
       contentRootName: path.relative(process.cwd(), root),
+      createRedirect: true,
     });
 
     expect(result.success).toBe(true);
@@ -106,7 +107,7 @@ describe("renameContentSlug ownership and routing checks", () => {
     expect(result.data.clusterRewireQueued).toBe(false);
   });
 
-  it("refuses a rename without redirect while live ads point at the old URL, and allows it with one", async () => {
+  it("refuses a live rename without redirect, and with one reports the live ads on the old URL", async () => {
     const { root, folderSlug } = makeEntryRoot();
     stubIndex(folderSlug, root);
     vi.spyOn(contentIndex, "resolveUrl").mockReturnValue(null);
@@ -123,9 +124,8 @@ describe("renameContentSlug ownership and routing checks", () => {
     const refused = await renameContentSlug(base);
     expect(refused.success).toBe(false);
     if (refused.success) return;
-    expect(refused.statusCode).toBe(409);
-    expect(refused.code).toBe("live_ads_point_to_old_url");
-    expect(refused.details).toMatchObject({ old_url: "/es/interactive-exercises", ads: [expect.objectContaining({ ad_id: "1" })] });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.code).toBe("create_redirect_required");
     expect(fs.readFileSync(path.join(root, getFolder("page"), folderSlug, "es.yml"), "utf-8")).toContain("slug: interactive-exercises");
 
     const ok = await renameContentSlug({ ...base, createRedirect: true });
@@ -157,6 +157,7 @@ describe("renameContentSlug ownership and routing checks", () => {
       locale: "es",
       newSlug: "tutoriales-interactivos",
       contentRootName: path.relative(process.cwd(), root),
+      createRedirect: true,
     });
 
     expect(result.success).toBe(true);
@@ -331,6 +332,7 @@ describe("checkSlugRename (live availability + Apply gate)", () => {
     const result = await renameContentSlug({
       ...input(folderSlug),
       contentRootName: path.relative(process.cwd(), root),
+      createRedirect: true,
     });
     expect(result.success).toBe(true);
     const onDisk = fs.readFileSync(path.join(root, getFolder("page"), folderSlug, "es.yml"), "utf-8");
