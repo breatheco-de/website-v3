@@ -21,8 +21,7 @@ export type VectorIndexReason =
   | "manual"
   | "rebuild"
   | "missing_collection"
-  | "startup_reconcile"
-  | "qdrant_recovered";
+  | "startup_reconcile";
 
 export type VectorIndexSyncPayload = {
   siteId: string;
