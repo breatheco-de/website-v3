@@ -43,7 +43,7 @@ describe("agent-types registry", () => {
   });
 
   it("resolves pin version", () => {
-    expect(resolveSkillPinVersion("tofu-playbook")).toBe("v1.0");
+    expect(resolveSkillPinVersion("tofu-playbook")).toBe("v1.1");
     expect(resolveSkillPinVersion("tofu-playbook", "v1.0")).toBe("v1.0");
     expect(resolveSkillPinVersion("nope")).toBeNull();
   });
