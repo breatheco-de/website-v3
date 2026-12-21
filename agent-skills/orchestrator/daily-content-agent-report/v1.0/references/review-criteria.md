@@ -42,7 +42,7 @@ Un post nuevo cumple si:
 - Enlaza a al menos dos posts del mismo clúster y al hub cuando existe. Un post sin enlaces a hermanos está aislado.
 - Cita fuentes externas cuando la consulta está dominada por documentación de proveedores. Un explainer sin fuentes externas rara vez gana autoridad.
 - El FAQ tiene al menos 5 preguntas con respuestas concretas y vigentes.
-- El CTA corresponde a la etapa del funnel y al producto del post.
+- En blog y how-to, el writer no es responsable de bloques o campos de CTA (`cta_banner`, `call_to_action`, `cta_secondary`, `cta.*` del FAQ). Un borrador de writer sin esos bloques no es una falla. El bloque CTA se juzga en propuestas `source:conversion-agent` (o en la página cuando Conversion ya pasó): debe corresponder a la etapa del funnel y al producto del post.
 - `seo.main_keyword` está definido. Si hay volumen, aparece con dificultad. Si el volumen es nulo, el post no inventa uno. `refresh_tier` está definido para temas que cambian rápido.
 - Declara `pillar_path` si pertenece a un hub, o su ausencia es intencional.
 
@@ -106,6 +106,7 @@ Banderas rojas en una idea:
 - **Datos consistentes con el catálogo.** Una duración o un precio en el schema y en el hero deben coincidir y salir del catálogo (por ejemplo la duración de AI Engineering).
 - **Regionalismos del mercado correcto.** El copy usa el español del país del slug.
 - **Sin inglés residual** en formularios de landings en español.
+- **CTA de landing.** El sticky CTA y el copy visible del formulario corresponden a la promesa, al mercado y al producto. Eso lo escribe Writer: BOFU; Conversion no toca landings.
 
 ## 8. Mantenimiento
 
@@ -145,6 +146,8 @@ Cuando dos posts se contradicen, no elijas tú el correcto. Señala cuál tiene 
 | --- | --- | --- |
 | Una idea sin baseline o con contradicción abierta | Proponente y también el revisor que aceptó | Idea de ads aceptada sin datos y con un lock vigente |
 | Un número sin fuente en el texto | Writer | "3.000 entrevistas de admisión" sin fuente |
+| Un bloque o campo de CTA incorrecto en blog o how-to | Ideator: Conversion | CTA de apply en un post TOFU, o un `cta_banner` que no coincide con el producto |
+| Un sticky CTA o copy de formulario incorrecto en una landing | Writer: BOFU | Sticky genérico en una landing de AI Engineering |
 | Un bloque agregado con otra voz | Quien lo agregó (el traductor o el writer) | Sección de preguntas genérica agregada a un post sólido |
 | Una instrucción que rompe anuncios | Quien la aceptó | `close_note` que pide renombrar slugs de rutas pagadas |
 | Un edit que se queda sin aplicar | El gate de despacho | Idea aceptada que nadie recogió |

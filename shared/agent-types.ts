@@ -103,7 +103,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "writer-core",
     type: "writer",
     label: "4geeks.com writer",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
@@ -131,21 +131,21 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
     skillId: "tofu-playbook",
     type: "writer",
     label: "Writer TOFU playbook",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
     skillId: "mofu-playbook",
     type: "writer",
     label: "Writer MOFU playbook",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
     skillId: "bofu-playbook",
     type: "writer",
     label: "Writer BOFU playbook",
-    version: "v1.0",
+    version: "v1.1",
     ready: true,
   },
   {
@@ -207,7 +207,7 @@ export const AGENT_SKILLS: readonly AgentSkillMeta[] = [
 ] as const;
 
 const WRITER_SHARED: AgentSkillPin[] = [
-  { skillId: "writer-core", version: "v1.0" },
+  { skillId: "writer-core", version: "v1.1" },
   { skillId: "write-for-success", version: "v1.0" },
   { skillId: "blueprint-to-story", version: "v1.0" },
   { skillId: "anti-slop-pass", version: "v1.0" },
@@ -223,13 +223,13 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     id: "writer-tofu",
     type: "writer",
     label: "Writer: TOFU",
-    skillPins: [...WRITER_SHARED, { skillId: "tofu-playbook", version: "v1.0" }],
+    skillPins: [...WRITER_SHARED, { skillId: "tofu-playbook", version: "v1.1" }],
   },
   {
     id: "writer-mofu",
     type: "writer",
     label: "Writer: MOFU",
-    skillPins: [...WRITER_SHARED, { skillId: "mofu-playbook", version: "v1.0" }],
+    skillPins: [...WRITER_SHARED, { skillId: "mofu-playbook", version: "v1.1" }],
   },
   {
     id: "writer-bofu",
@@ -237,7 +237,7 @@ export const AGENT_INSTANCES: readonly AgentInstanceDef[] = [
     label: "Writer: BOFU",
     skillPins: [
       ...WRITER_SHARED,
-      { skillId: "bofu-playbook", version: "v1.0" },
+      { skillId: "bofu-playbook", version: "v1.1" },
       { skillId: "bofu-landings-playbook", version: "v1.0" },
     ],
   },

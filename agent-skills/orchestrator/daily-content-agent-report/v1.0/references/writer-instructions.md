@@ -45,8 +45,10 @@ Para Corregir añade al título "(corregir)". Para una pieza con alta prioridad 
 | Decisión, compras, bootcamps, cursos, páginas de dinero | BOFU |
 | Reescritura de un bloque que añadió el traductor | TOFU (o el writer del funnel del post) |
 | Traducción y sincronización de idiomas | Traductor |
+| Bloques o campos de CTA en blog o how-to | Ideator: Conversion (no al writer) |
+| Sticky CTA y copy visible del formulario en landing | BOFU |
 
-Usa el funnel de la página (`funnel.stage` en el contenido) como guía. Si el post tiene versión en otro idioma, el bloque incluye "replicar los cambios en la versión ES/EN".
+Usa el funnel de la página (`funnel.stage` en el contenido) como guía. Si el post tiene versión en otro idioma, el bloque incluye "replicar los cambios en la versión ES/EN". Un ajuste de CTA en blog o how-to no se envía al writer: el orquestador lo abre para Conversion.
 
 ## 4. Reglas para escribir buenos ajustes
 
@@ -67,7 +69,7 @@ Si el ajuste depende de un dato que solo un humano tiene (por ejemplo la fuente 
 
 - No lo resuelvas tú. Escribe en el ajuste: "El orquestador pregunta al dueño del dato por la fuente. Sin fuente, se quita."
 - En el reporte, añade la pregunta a las acciones del día con responsable humano.
-- Si el writer no puede hacer un cambio por límites de rol (por ejemplo cambiar un CTA que expone un archivo), escribe que el orquestador abre el pedido al rol que sí pueda.
+- Si el writer no puede hacer un cambio por límites de rol, escribe que el orquestador abre el pedido al rol que sí pueda. En blog y how-to, un bloque o campo de CTA (`cta_banner`, `call_to_action`, `cta_secondary`, `cta.*` del FAQ) lo pide a Ideator: Conversion, no al writer. En landing, el sticky CTA y el copy del formulario siguen siendo de BOFU.
 
 ## 6. Cuándo no enviar
 
