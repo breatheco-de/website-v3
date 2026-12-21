@@ -211,7 +211,7 @@ Engineering thesis (invariants, outbox, deploy gates): **[CAXTON_ENGINEERING.md]
 | **SEO** | Sitemaps, hreflang, canonical URLs, schema.org, redirect manager with conflict detection, DataForSEO keyword research |
 | **Media** | DAM-lite: local or GCS storage, WebP/AVIF `srcset`, auto-tagging, usage tracking — [docs/media-storage.md](docs/media-storage.md) |
 | **i18n** | Per-locale files, fallbacks, translated slugs, IP-based locale routing |
-| **Search** | Vector search via Qdrant with local embeddings (optional) |
+| **Search** | Semantic search via embedded LanceDB with local embeddings (optional; keyword fallback) |
 | **Forms** | Lead capture with Cloudflare Turnstile, geo-conditional consent, form overrides, multi-sink CRM delivery |
 | **AI** | Content adaptation, translation, brand-voice context, any OpenRouter-compatible model |
 | **Agents** | 80+ capability-gated MCP tools, role connectors, mutate envelope, `bootstrap_agent` |

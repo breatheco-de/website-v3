@@ -37,7 +37,7 @@ Locale-agnostic offer + personas (avatar = buyer depth) live on each product’s
 | `routing` | URL patterns, locale prefixes, `?cache=false` HTML cache bypass |
 | `images` | How images are registered, referenced, and rendered |
 | `sections` | Section components, registry, in-page CTA hashes (`#section_id` modal/scroll, `inline#`, `#top`/`#bottom`) |
-| `semantic_search` | Qdrant, local embeddings, database `vector_search`, keyword fallback |
+| `semantic_search` | Embedded LanceDB, local embeddings, database `vector_search`, keyword fallback |
 | `local_databases` | Local YAML private DBs; MCP item CRUD; global index; FAQ database (`frequently_asked_questions`) |
 | `component-behaviors` | behaviors ids, CTA `tracking`, conversion_events catalog, CRM tags allowlist |
 | `seo` | meta gates, locale `seo:`, clustering inventory, GSC/Bing, organic traffic, SEO diagnostics |

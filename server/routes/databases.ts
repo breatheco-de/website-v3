@@ -1462,11 +1462,14 @@ Keep normalized keys lowercase with underscores. Aim for 10-25 of the most usefu
       }
       const cached = await dbm.fetchItems(name, false, { skipVectorIndex: true });
       const queued = await dbm.queueVectorIndex(name, "manual");
+      const vector = await import("../vector-search");
+      const storeAvailable = await vector.isAvailable();
       res.json({
         success: true,
         queued: queued.queued || queued.deduped === true,
         ...(queued.deduped ? { already_queued: true } : {}),
         count: cached.items.length,
+        vector_store: { available: storeAvailable, reason: vector.getUnavailableReason()?.reason ?? null },
       });
     } catch (err: unknown) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

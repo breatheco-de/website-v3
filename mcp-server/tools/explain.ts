@@ -55,7 +55,7 @@ const TOPIC_DESC: Record<string, string> = {
   images: "Image registry, UniversalImage, media_id / image_id fields, list_media + get_or_set_media_to_gallery MCP",
   sections: "SectionRenderer, component registry, in-page CTA hashes (#section_id modal/scroll, inline#, #top/#bottom)",
   semantic_search:
-    "Qdrant vector store, local embeddings, database vector_search, keyword fallback",
+    "Embedded LanceDB vector store, local embeddings, database vector_search, keyword fallback",
   local_databases:
     "Local YAML private DBs; MCP item CRUD; global index; FAQ database; sync + reindex",
   "component-behaviors": "CTA tracking, conversion_events catalog, CRM tags allowlist",

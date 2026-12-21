@@ -46,7 +46,7 @@ These are the intentional shapes of the system — more important than raw LOC:
 
 ## 2. Stack
 
-Vite + React (SSR), Express, Zod, Drizzle/SQLite, Sidequest job workers, Qdrant (optional semantic search), MCP SDK, sharp (images), atomic VPS releases. One Node web process plus a dedicated Sidequest worker in production.
+Vite + React (SSR), Express, Zod, Drizzle/SQLite, Sidequest job workers, embedded LanceDB (optional semantic search, no extra service), MCP SDK, sharp (images), atomic VPS releases. One Node web process plus a dedicated Sidequest worker in production.
 
 ---
 
@@ -130,7 +130,7 @@ Umbrella: a **declarative content model** on a Git-backed headless platform. Kee
 | **Presentation templates** | Shared-layout `template.{locale}.yml` vs entry-owned sections; page recipes = learned recommendations |
 | **Cascade + tokens** | Deep-merge locale overlays; `{{ entry.* }}` / brand / global variables (distinct from claim-catalog “variables” in §13) |
 | **Linked modules** | Section bindings sync content across pages; layout props stay local |
-| **Semantic retrieval** | Optional Qdrant vector search on DB fields; keyword fallback |
+| **Semantic retrieval** | Optional embedded LanceDB vector search on DB fields (worker writes, web reads the same on-disk tables); keyword fallback plus a staff alert when the store cannot load |
 | **Editorial freshness** | `published_at`, editorial `updated_at`, `seo.refresh_tier`, clusters / proposals — **not** an editorial calendar product |
 
 Delivery: map / override / merge → `resolveDeep` → SSR. Post-write work rides the outbox (§10–§12).
