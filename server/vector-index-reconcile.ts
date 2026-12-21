@@ -2,16 +2,25 @@
  * Web-process check that every vector-enabled database has a complete,
  * site-scoped vector table. Only enqueues; the Sidequest worker embeds.
  */
+import path from "path";
 import type { DatabaseManager } from "./database";
 import { getJobState } from "./db-job-state";
 import { child } from "./logger";
-import type { VectorIndexReason } from "./vector-index-queue";
+import type { EnqueueVectorIndexResult, VectorIndexReason } from "./vector-index-queue";
 
 const log = child({ module: "vector-index-reconcile" });
 
 export type ReconcileSite = {
   contentRoot: string;
+  /** Proposal site id; defaults to the content root folder name. */
+  site?: string;
   database: Pick<DatabaseManager, "list" | "queueVectorIndex">;
+};
+
+export type ProposalIndexDeps = {
+  collectionFor: (site: string) => string;
+  countProposals: (site: string) => number;
+  enqueueBackfill: (site: string, reason: VectorIndexReason) => Promise<EnqueueVectorIndexResult>;
 };
 
 export type ReconcileResult = {
@@ -19,15 +28,44 @@ export type ReconcileResult = {
   queued: string[];
 };
 
+async function defaultProposalDeps(): Promise<ProposalIndexDeps> {
+  const [{ countProposalsForSearch, proposalCollection }, { enqueueProposalSearchBackfill }] = await Promise.all([
+    import("./content-proposals/service"),
+    import("./vector-index-queue"),
+  ]);
+  return {
+    collectionFor: proposalCollection,
+    countProposals: countProposalsForSearch,
+    enqueueBackfill: enqueueProposalSearchBackfill,
+  };
+}
+
 export async function reconcileVectorIndexes(
   sites: ReconcileSite[],
   reason: VectorIndexReason,
+  proposalDeps?: ProposalIndexDeps,
 ): Promise<ReconcileResult> {
   const vector = await import("./vector-search");
   if (!(await vector.isAvailable())) return { storeAvailable: false, queued: [] };
 
   const queued: string[] = [];
+  const proposals = proposalDeps ?? (await defaultProposalDeps());
   for (const site of sites) {
+    // The similar-proposals table is only written one proposal at a time on save;
+    // rebuild it when it holds fewer rows than the site has proposals (switch, wiped disk).
+    const proposalSite = site.site ?? path.basename(site.contentRoot);
+    const proposalTable = proposals.collectionFor(proposalSite);
+    try {
+      const total = proposals.countProposals(proposalSite);
+      const rows = total > 0 ? await vector.getCollectionPointCount(proposalTable) : null;
+      if (total > 0 && (rows ?? 0) < total) {
+        const res = await proposals.enqueueBackfill(proposalSite, reason);
+        if (res.queued) queued.push(proposalTable);
+      }
+    } catch (err) {
+      log.warn({ err, site: proposalSite }, "[vector-index] Reconcile could not check the proposal index");
+    }
+
     for (const { name, config } of site.database.list()) {
       const vs = config.vector_search;
       if (!vs?.enabled || !Array.isArray(vs.fields) || vs.fields.length === 0) continue;
