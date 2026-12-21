@@ -42,6 +42,17 @@ if [[ ! -f dist/index.js ]]; then
   exit 1
 fi
 
+# Droplets are linux-x64-gnu and only unpack node_modules, so LanceDB's native binary for that
+# platform must be in this tree; otherwise semantic search is off on every install.
+if [[ ! -d node_modules/@lancedb/lancedb-linux-x64-gnu ]]; then
+  echo "ERROR: node_modules/@lancedb/lancedb-linux-x64-gnu missing — build on linux x64 (glibc)" >&2
+  exit 1
+fi
+node -e "require('@lancedb/lancedb')" || {
+  echo "ERROR: @lancedb/lancedb failed to load from this node_modules" >&2
+  exit 1
+}
+
 echo "[prebuilt] staging ${VERSION}…"
 mkdir -p "${STAGE}/caxton"
 # Runtime tree (prebuilt)

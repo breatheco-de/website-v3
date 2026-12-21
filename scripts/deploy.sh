@@ -830,7 +830,8 @@ restart_website() {
     # reset-failed. Without this, a rollback restart (below, in rollback()) would be
     # refused and the box would stay down. No-op when the service is healthy.
     sudo systemctl reset-failed website 2>/dev/null || true
-    # pm2-runtime under website.service supervises web + MCP + Sidequest + Qdrant
+    # pm2-runtime under website.service supervises web + MCP + Sidequest (a rolled-back
+    # pre-LanceDB release also starts Qdrant from the kept .local/bin/qdrant)
     sudo systemctl restart website
   else
     echo "[deploy] website.service not installed — skip restart"

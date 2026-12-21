@@ -1,10 +1,12 @@
 import type { Connection, Table } from "@lancedb/lancedb";
+import { getProjectRoot } from "@shared/paths";
 import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { child } from "./logger";
 const log = child({ module: "vector-search" });
 
+/** Relative to the durable project root (WEBLIFY_PROJECT_ROOT), not the engine package cwd. */
 const DEFAULT_LANCEDB_PATH = ".cache/lancedb";
 const VECTOR_SIZE = 384;
 const EMBEDDING_MODEL = "Xenova/all-MiniLM-L6-v2";
@@ -106,7 +108,7 @@ async function getEmbedder(): Promise<(texts: string[]) => Promise<number[][]>> 
 }
 
 function absoluteDbPath(): string {
-  return path.resolve(_dbPath);
+  return path.resolve(getProjectRoot(), _dbPath);
 }
 
 async function getConnection(): Promise<{ lance: LanceModule; conn: Connection }> {
