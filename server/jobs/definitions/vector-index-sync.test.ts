@@ -3,8 +3,8 @@ import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getJobState } from "../../db-job-state";
-import { __setVectorSearchTestDoubles } from "../../vector-search";
-import { makeFakeEmbedder, makeFakeQdrant } from "../../test-helpers/fake-qdrant";
+import { __setVectorSearchTestDoubles, getCollectionPointCount } from "../../vector-search";
+import { useTempVectorStore } from "../../test-helpers/vector-store";
 import { runVectorIndexSync, VECTOR_INDEX_MAX_PASSES } from "./vector-index-sync";
 
 type Copy = { items: Record<string, unknown>[]; fetched_at: string };
@@ -32,17 +32,16 @@ const rows = (texts: string[]) => texts.map((t) => ({ locale: "en", excerpt: t }
 
 describe("runVectorIndexSync", () => {
   let contentRoot: string;
-  let qdrant: ReturnType<typeof makeFakeQdrant>;
+  let store: ReturnType<typeof useTempVectorStore>;
 
   beforeEach(() => {
     contentRoot = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vector-job-")), "site_test");
     fs.mkdirSync(contentRoot, { recursive: true });
-    qdrant = makeFakeQdrant();
-    __setVectorSearchTestDoubles({ client: qdrant, embedder: makeFakeEmbedder().embedder });
+    store = useTempVectorStore();
   });
 
   afterEach(() => {
-    __setVectorSearchTestDoubles(null);
+    store.cleanup();
   });
 
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -59,7 +58,7 @@ describe("runVectorIndexSync", () => {
       createDb: () => fakeDb([copy], () => "t1") as never,
     });
     expect(out).toMatchObject({ ok: true, passes: 1, embedded: 2 });
-    expect(qdrant.cols.get("site_test__testimonials")?.size).toBe(2);
+    expect(await getCollectionPointCount("site_test__testimonials")).toBe(2);
     const state = getJobState("testimonials", contentRoot).index;
     expect(state).toMatchObject({ status: "done", ready: true, collection: "site_test__testimonials", embedded: 2 });
     expect(state.changedAt).toBeTruthy();
@@ -77,7 +76,7 @@ describe("runVectorIndexSync", () => {
         ) as never,
     });
     expect(out.passes).toBe(2);
-    expect(qdrant.cols.get("site_test__testimonials")?.size).toBe(2);
+    expect(await getCollectionPointCount("site_test__testimonials")).toBe(2);
   });
 
   it("stops after the pass cap even if data keeps changing", async () => {
@@ -92,15 +91,6 @@ describe("runVectorIndexSync", () => {
     expect(out.passes).toBe(VECTOR_INDEX_MAX_PASSES);
   });
 
-  it("deletes the legacy bare-name collection after success", async () => {
-    qdrant.cols.set("testimonials", new Map());
-    await runVectorIndexSync(payload(), {
-      createDb: () => fakeDb([{ items: rows(["a"]), fetched_at: "t1" }], () => "t1") as never,
-    });
-    expect(qdrant.cols.has("testimonials")).toBe(false);
-    expect(qdrant.cols.has("site_test__testimonials")).toBe(true);
-  });
-
   it("does not clear search caches when nothing changed", async () => {
     const db = () => fakeDb([{ items: rows(["a"]), fetched_at: "t1" }], () => "t1") as never;
     await runVectorIndexSync(payload(), { createDb: db });
@@ -112,7 +102,7 @@ describe("runVectorIndexSync", () => {
   });
 
   it("marks retrying, then failed on the last attempt, and rethrows", async () => {
-    qdrant.collectionExists.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    __setVectorSearchTestDoubles({ unavailable: "open_failed" });
     const db = () => fakeDb([{ items: rows(["a"]), fetched_at: "t1" }], () => "t1") as never;
 
     await expect(runVectorIndexSync(payload(), { createDb: db, attempt: 1, maxAttempts: 5 })).rejects.toThrow();

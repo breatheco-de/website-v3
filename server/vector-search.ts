@@ -427,7 +427,10 @@ async function optimizeTable(name: string, table: Table): Promise<void> {
     await table.optimize({ cleanupOlderThan: new Date(Date.now() - VERSION_RETENTION_MS) });
     _upsertsSinceOptimize.set(name, 0);
   } catch (err) {
-    log.warn({ err, name }, "[vector-search] optimize failed");
+    // Another writer compacting the same table at once wins; the next write retries.
+    const conflict = /commit conflict/i.test(err instanceof Error ? err.message : String(err));
+    if (conflict) log.debug({ name }, "[vector-search] optimize skipped (concurrent compaction)");
+    else log.warn({ err, name }, "[vector-search] optimize failed");
   }
 }
 
@@ -559,7 +562,7 @@ export async function search(
     }
 
     const [queryEmbedding] = await generateEmbeddings([query]);
-    let q = table.vectorSearch(queryEmbedding).distanceType("cosine").select(["key", "slug"]).limit(limit);
+    let q = table.vectorSearch(queryEmbedding).distanceType("cosine").select(["key", "slug", "_distance"]).limit(limit);
     if (localeFilter) q = q.where(`locale = ${sqlString(localeFilter)}`);
     const rows = (await q.toArray()) as Array<{ key?: string; slug?: string; _distance?: number }>;
     missingWarned.delete(collection);
