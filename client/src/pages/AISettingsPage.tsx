@@ -34,22 +34,22 @@ import { useToast } from "@/hooks/use-toast";
 import { getSessionHeaders } from "@/lib/sessionHeaders";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
-import { QdrantTab } from "@/components/settings/QdrantTab";
+import { VectorDbTab } from "@/components/settings/VectorDbTab";
 import { PromptLibraryTab } from "@/components/settings/PromptLibraryTab";
 
 const LlmYmlEditorPanel = lazy(() => import("@/components/editing/LlmYmlEditorPanel"));
 
-type AiSettingsTab = "llms" | "qdrant" | "prompts";
+type AiSettingsTab = "llms" | "vector-db" | "prompts";
 
 const AI_TABS: SettingsSecondaryTab<AiSettingsTab>[] = [
   { id: "llms", href: "/private/settings/ai/llms", label: "Models", Icon: IconBrain },
-  { id: "qdrant", href: "/private/settings/ai/qdrant", label: "Vector DB", Icon: IconDatabase },
+  { id: "vector-db", href: "/private/settings/ai/vector-db", label: "Vector DB", Icon: IconDatabase },
   { id: "prompts", href: "/private/settings/ai/prompts", label: "Prompt Library", Icon: IconFileCode },
 ];
 
 function resolveAiTab(pathname: string): AiSettingsTab | null {
   if (pathname === "/private/settings/ai/llms") return "llms";
-  if (pathname === "/private/settings/ai/qdrant") return "qdrant";
+  if (pathname === "/private/settings/ai/vector-db") return "vector-db";
   if (pathname === "/private/settings/ai/prompts") return "prompts";
   return null;
 }
@@ -804,7 +804,7 @@ export default function AISettingsPage() {
     >
       <div role="tabpanel">
         {activeTab === "llms" && <LlmsTab />}
-        {activeTab === "qdrant" && <QdrantTab />}
+        {activeTab === "vector-db" && <VectorDbTab />}
         {activeTab === "prompts" && <PromptLibraryTab />}
       </div>
     </SettingsShell>

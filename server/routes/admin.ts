@@ -3103,20 +3103,19 @@ export function registerAdminRoutes(app: Express): void {
   });
 
   // ============================================
-  // Qdrant / semantic search status
+  // Vector DB (embedded LanceDB) / semantic search status
   // ============================================
 
-  app.get("/api/admin/qdrant/status", async (req, res) => {
+  api.get(app, "/api/admin/vector-db/status", { rate: "staffWrite" }, async (req, res) => {
     try {
       const auth = await requireAdminAuth(req, res);
       if (!auth.authorized) return;
 
-      const { getStatus, siteCollectionName, legacyCollectionName } = await import("../vector-search");
+      const { getStatus, siteCollectionName } = await import("../vector-search");
       const { getAllJobStates, displayIndexStatus } = await import("../db-job-state");
+      const { countProposalsForSearch, proposalCollection } = await import("../content-proposals/service");
       const status = await getStatus();
-      const pointsByCollection = new Map(
-        status.collections.map((c) => [c.name, c.points_count]),
-      );
+      const rowsByCollection = new Map(status.collections.map((c) => [c.name, c.rows]));
       const contentRoot = getContentRoot(res);
       const jobStates = getAllJobStates(contentRoot);
       const dbm = getDB(res);
@@ -3131,14 +3130,9 @@ export function registerAdminRoutes(app: Express): void {
         const rawIndex = jobStates[name]?.index ?? { status: "idle" as const };
         const index = { ...rawIndex, status: displayIndexStatus(rawIndex, workerRunning) };
         const collection = siteCollectionName(contentRoot, name);
-        const legacy = legacyCollectionName(name);
         knownSiteCollections.add(collection);
         const ready = rawIndex.ready === true && rawIndex.collection === collection;
-        const served = ready ? collection : pointsByCollection.has(legacy) ? legacy : null;
-        if (semanticEnabled) {
-          inUse.add(collection);
-          if (!ready && served) inUse.add(served);
-        }
+        if (semanticEnabled) inUse.add(collection);
         return {
           name,
           label: config.name || name,
@@ -3146,40 +3140,52 @@ export function registerAdminRoutes(app: Express): void {
           fields,
           collection,
           ready,
-          served_collection: served,
-          collection_points: pointsByCollection.has(collection)
-            ? (pointsByCollection.get(collection) as number)
+          collection_rows: rowsByCollection.has(collection)
+            ? (rowsByCollection.get(collection) as number)
             : null,
           index,
         };
       });
-      // Collections of this site's databases that nothing searches (vector search turned off).
+      // Tables of this site's databases that nothing searches (vector search turned off).
       const unusedCollections = status.collections
         .map((c) => c.name)
         .filter((n) => knownSiteCollections.has(n) && !inUse.has(n));
+
+      const proposalSite = getContentRootName(res);
+      const proposalTable = proposalCollection(proposalSite);
+      let proposalCount: number | null = null;
+      try {
+        proposalCount = countProposalsForSearch(proposalSite);
+      } catch (err) {
+        log.warn({ err }, "[Vector DB Status GET] Could not count proposals");
+      }
 
       res.json({
         worker_running: workerRunning,
         unused_collections: unusedCollections,
         available: status.available,
-        url: status.url,
-        host: status.host,
-        port: status.port,
+        storage_path: status.storage_path,
         embedding_model: status.embedding_model,
         vector_size: status.vector_size,
         distance: status.distance,
         error: status.error,
+        error_reason: status.error_reason,
         embedder_loaded: status.embedder_loaded,
         collections: status.collections,
         databases,
+        proposal_index: {
+          collection: proposalTable,
+          rows: rowsByCollection.has(proposalTable) ? (rowsByCollection.get(proposalTable) as number) : null,
+          proposals: proposalCount,
+        },
       });
     } catch (err) {
-      log.error({ err }, "[Qdrant Status GET] Error:");
-      res.status(500).json({ error: "Failed to load Qdrant status" });
+      log.error({ err }, "[Vector DB Status GET] Error:");
+      res.status(500).json({ error: "Failed to load vector DB status" });
     }
   });
 
-  api.post(app, "/api/admin/qdrant/test", { rate: "staffWrite" }, async (req, res) => {
+  api.post(app, "/api/admin/vector-db/test", { rate: "staffWrite" }, async (req, res) => {
     try {
       const auth = await requireAdminAuth(req, res);
       if (!auth.authorized) return;
@@ -3188,26 +3194,25 @@ export function registerAdminRoutes(app: Express): void {
       const status = await getStatus();
       const payload = {
         ok: status.available,
-        host: status.host,
-        port: status.port,
-        url: status.url,
-        collections_count: status.collections.length,
+        storage_path: status.storage_path,
+        tables_count: status.collections.length,
         error: status.error || undefined,
+        error_reason: status.error_reason || undefined,
       };
       if (!status.available) {
         return res.status(400).json(payload);
       }
       res.json(payload);
     } catch (err) {
-      log.error({ err }, "[Qdrant Test POST] Error:");
+      log.error({ err }, "[Vector DB Test POST] Error:");
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : "Failed to test Qdrant connection",
+        error: err instanceof Error ? err.message : "Failed to check the vector store",
       });
     }
   });
 
-  api.post(app, "/api/admin/qdrant/rebuild/:name", { rate: "staffWrite" }, async (req, res) => {
+  api.post(app, "/api/admin/vector-db/rebuild/:name", { rate: "staffWrite" }, async (req, res) => {
     try {
       const auth = await requireAdminAuth(req, res);
       if (!auth.authorized) return;
@@ -3228,7 +3233,7 @@ export function registerAdminRoutes(app: Express): void {
         ...(result.deduped ? { already_queued: true } : {}),
       });
     } catch (err) {
-      log.error({ err }, "[Qdrant Rebuild POST] Error:");
+      log.error({ err }, "[Vector DB Rebuild POST] Error:");
       res.status(500).json({ error: err instanceof Error ? err.message : "Failed to queue rebuild" });
     }
   });

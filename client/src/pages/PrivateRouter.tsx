@@ -97,6 +97,18 @@ function LlmsTxtSettingsRedirect() {
   );
 }
 
+function VectorDbSettingsRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    setLocation("/private/settings/ai/vector-db", { replace: true });
+  }, [setLocation]);
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="text-muted-foreground text-sm">Redirecting…</div>
+    </div>
+  );
+}
+
 function AgentsRedirect() {
   if (typeof window !== "undefined") {
     window.location.replace("/private/agents/orgchart");
@@ -193,7 +205,8 @@ export default function PrivateRouter() {
           <Route path="/private/ai-knowledge-blocks" component={AIKnowledgeBlocks} />
           <Route path="/private/ai-conversations" component={AIConversations} />
           <Route path="/private/settings/ai/llms" component={AISettingsPage} />
-          <Route path="/private/settings/ai/qdrant" component={AISettingsPage} />
+          <Route path="/private/settings/ai/vector-db" component={AISettingsPage} />
+          <Route path="/private/settings/ai/qdrant" component={VectorDbSettingsRedirect} />
           <Route path="/private/settings/ai/prompts" component={AISettingsPage} />
           <Route path="/private/settings/ai" component={AISettingsPage} />
           <Route path="/private/settings/seo/og" component={SeoGeoSettingsPage} />
