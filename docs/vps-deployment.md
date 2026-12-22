@@ -26,7 +26,6 @@ Internet
   -> Nginx :80/:443 (TLS, Let's Encrypt)
   -> website.service
        -> 127.0.0.1:5000 Express
-       -> 127.0.0.1:6333 Qdrant
        -> 127.0.0.1:3001 MCP
 ```
 

@@ -1907,6 +1907,7 @@ export function registerDatabaseTools(mcp: McpServer, mcpToken?: string): void {
           return fail((data.error as string) || `Server error: ${res.status}`);
         }
 
+        const store = data.vector_store as { available?: boolean; reason?: string | null } | undefined;
         return ok(
           {
             message: `Reindex queued for ${database}`,
@@ -1915,20 +1916,28 @@ export function registerDatabaseTools(mcp: McpServer, mcpToken?: string): void {
           },
           {
             warnings: [
+              ...(store?.available === false
+                ? [
+                    {
+                      code: "semantic_search_off",
+                      message: `The embedded vector store (LanceDB, .cache/lancedb) failed to load on this server${store.reason ? ` (${store.reason})` : ""}. The queued job will fail and retry; search keeps serving exact keyword matches. Staff fix: Settings → AI → Vector DB. Not fixable via MCP.`,
+                    },
+                  ]
+                : []),
               {
                 code: "reindex_async",
                 message:
-                  "Runs in the Sidequest worker (queue vector_index), not now. The current index keeps serving until it finishes (keyword matching if none exists yet). If the worker is down the job waits; Qdrant failures retry 5 times with backoff. Check job-status / Semantic Index KPI until done.",
+                  "Runs in the Sidequest worker (queue vector_index), not now. The current index keeps serving until it finishes (keyword matching if none exists yet). If the worker is down the job waits; failures retry 5 times with backoff. Check job-status / Semantic Index KPI until done.",
               },
               {
                 code: "reindex_no_rebuild",
-                message: "Incremental only. A full rebuild from scratch is admin UI only (Settings → AI → Qdrant → Read more (advanced)); there is no MCP rebuild.",
+                message: "Incremental only. A full rebuild from scratch is admin UI only (Settings → AI → Vector DB → Rebuild); there is no MCP rebuild.",
               },
             ],
             side_effects: [
               {
                 kind: "vector_reindex",
-                summary: `Queued incremental sync for ${database}: re-embeds rows whose text_hash changed, deletes removed rows, writes collection <contentFolder>__${database}; rows without slug/id are keyed by locale + text hash; search-result cache (GCS) cleared only when something changed`,
+                summary: `Queued incremental sync for ${database}: re-embeds rows whose text_hash changed, deletes removed rows, writes LanceDB table <contentFolder>__${database} under .cache/lancedb; rows without slug/id are keyed by locale + text hash; search-result cache (GCS) cleared only when something changed`,
               },
             ],
             next_actions: [],

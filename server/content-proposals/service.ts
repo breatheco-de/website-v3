@@ -10652,25 +10652,64 @@ export async function promoteEntryOnSite(
   };
 }
 
-function proposalCollection(site: string): string {
+export function proposalCollection(site: string): string {
   return `cms_proposals_${site.replace(/[^\w-]+/g, "-")}`;
+}
+
+export const PROPOSAL_SEARCH_FIELDS = ["title", "summary", "rationale", "tags", "search_text"];
+
+function proposalSearchItem(p: {
+  id: string;
+  title: string;
+  summary: string;
+  rationale?: string | null;
+  tags: string[];
+  search_text: string;
+  status: string;
+}): Record<string, unknown> {
+  return {
+    id: p.id,
+    slug: p.id,
+    title: p.title,
+    summary: p.summary,
+    rationale: p.rationale ?? "",
+    tags: p.tags.join(" "),
+    search_text: p.search_text,
+    status: p.status,
+  };
 }
 
 async function indexProposalSearch(site: string, proposal: ProposalRecord): Promise<void> {
   const { upsertItem } = await import("../vector-search");
-  await upsertItem(
-    proposalCollection(site),
-    {
-      id: proposal.id,
-      slug: proposal.id,
-      title: proposal.title,
-      summary: proposal.summary,
-      rationale: proposal.rationale ?? "",
-      tags: proposal.tags.join(" "),
-      search_text: proposal.search_text,
-      status: proposal.status,
-    },
-    ["title", "summary", "rationale", "tags", "search_text"],
+  await upsertItem(proposalCollection(site), proposalSearchItem(proposal), PROPOSAL_SEARCH_FIELDS);
+}
+
+export function countProposalsForSearch(site: string): number {
+  const row = dbFor(site).prepare(`SELECT COUNT(*) AS n FROM content_proposals WHERE site = ?`).get(site) as { n: number };
+  return Number(row?.n) || 0;
+}
+
+/** Every proposal of the site as rows for the similar-proposals index (backfill). */
+export function listProposalSearchItems(site: string): Record<string, unknown>[] {
+  const rows = dbFor(site)
+    .prepare(
+      `SELECT id, title, summary, rationale, tags_json, search_text, status FROM content_proposals WHERE site = ? ORDER BY id`,
+    )
+    .all(site) as Array<{
+      id: string;
+      title: string;
+      summary: string;
+      rationale: string | null;
+      tags_json: string | null;
+      search_text: string | null;
+      status: string;
+    }>;
+  return rows.map((r) =>
+    proposalSearchItem({
+      ...r,
+      tags: parseJson<string[]>(r.tags_json, []),
+      search_text: r.search_text ?? "",
+    }),
   );
 }
 

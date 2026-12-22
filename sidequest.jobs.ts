@@ -27,6 +27,7 @@ export { HtmlContentTypeListingRebuildJob } from "./server/jobs/definitions/html
 export { HtmlContentTypeRebuildJob } from "./server/jobs/definitions/html-content-type-rebuild";
 export { LocalDatabaseRefreshJob } from "./server/jobs/definitions/local-database-refresh";
 export { VectorIndexSyncJob } from "./server/jobs/definitions/vector-index-sync";
+export { ProposalSearchBackfillJob } from "./server/jobs/definitions/proposal-search-backfill";
 export { EvidenceArchiveJob } from "./server/jobs/definitions/evidence-archive";
 export { EvidenceArchiveSweepJob } from "./server/jobs/definitions/evidence-archive-sweep";
 export { PublicUrlChangesScanJob } from "./server/jobs/definitions/public-url-changes-scan";

@@ -915,15 +915,12 @@ export class DatabaseManager {
     this.memoryCache.delete(name);
     this.cache.clear(name);
     this.clearMappedMemo(name);
-    // Unit tests must never touch a developer's local Qdrant.
+    // Unit tests must never touch a developer's local vector tables.
     if (process.env.VITEST) return;
     const contentRoot = this.contentRoot;
     setJobState(name, "index", { status: "idle", ready: false }, contentRoot);
     void import("./vector-search")
-      .then(async ({ deleteCollection, siteCollectionName, legacyCollectionName }) => {
-        await deleteCollection(siteCollectionName(contentRoot, name));
-        await deleteCollection(legacyCollectionName(name));
-      })
+      .then(({ deleteCollection, siteCollectionName }) => deleteCollection(siteCollectionName(contentRoot, name)))
       .catch((err) => log.warn({ err, database: name }, "[DatabaseManager] Vector collection cleanup failed"));
   }
 

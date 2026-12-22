@@ -3,9 +3,11 @@ import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
   IconAlertCircle,
+  IconAlertTriangle,
   IconChevronDown,
   IconCircleCheck,
   IconDatabase,
+  IconGitPullRequest,
   IconInfoCircle,
   IconLoader2,
   IconPlugConnected,
@@ -29,6 +31,8 @@ import { getSessionHeaders } from "@/lib/sessionHeaders";
 import { queryClient } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 
+const STATUS_KEY = ["/api/admin/vector-db/status"];
+
 interface JobState {
   status: "idle" | "queued" | "waiting_worker" | "running" | "done" | "error";
   fetched?: number;
@@ -41,19 +45,20 @@ interface JobState {
   deleted?: number;
 }
 
-interface QdrantStatusResponse {
+type StoreFailureReason = "module_load" | "storage_not_writable" | "open_failed";
+
+interface VectorDbStatusResponse {
   worker_running: boolean;
   unused_collections: string[];
   available: boolean;
-  url: string;
-  host: string;
-  port: number;
+  storage_path: string;
   embedding_model: string;
   vector_size: number;
   distance: string;
   error: string | null;
+  error_reason: StoreFailureReason | null;
   embedder_loaded: boolean;
-  collections: Array<{ name: string; points_count: number }>;
+  collections: Array<{ name: string; rows: number; bytes: number }>;
   databases: Array<{
     name: string;
     label: string;
@@ -61,31 +66,44 @@ interface QdrantStatusResponse {
     fields: string[];
     collection: string;
     ready: boolean;
-    served_collection: string | null;
-    collection_points: number | null;
+    collection_rows: number | null;
     index: JobState;
   }>;
+  proposal_index: { collection: string; rows: number | null; proposals: number | null };
 }
+
+const FAILURE_CAUSE: Record<StoreFailureReason, string> = {
+  module_load: "The search engine could not load on this server.",
+  storage_not_writable: "The folder that holds the search index is not writable.",
+  open_failed: "The search index could not be opened.",
+};
 
 const ACTIVE_STATUSES: JobState["status"][] = ["queued", "waiting_worker", "running"];
 
-export function QdrantTab() {
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function VectorDbTab() {
   const { toast } = useToast();
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showFailureDetails, setShowFailureDetails] = useState(false);
   const [testing, setTesting] = useState(false);
   const [reindexing, setReindexing] = useState<string | null>(null);
   const [advancedDb, setAdvancedDb] = useState<string | null>(null);
   const [rebuildTarget, setRebuildTarget] = useState<string | null>(null);
 
-  const statusQuery = useQuery<QdrantStatusResponse>({
-    queryKey: ["/api/admin/qdrant/status"],
+  const statusQuery = useQuery<VectorDbStatusResponse>({
+    queryKey: STATUS_KEY,
     queryFn: async () => {
-      const res = await fetch("/api/admin/qdrant/status", { headers: getSessionHeaders() });
+      const res = await fetch("/api/admin/vector-db/status", { headers: getSessionHeaders() });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(body.error || `Failed to load Qdrant status (${res.status})`);
+        throw new Error(body.error || `Failed to load vector DB status (${res.status})`);
       }
-      return body as QdrantStatusResponse;
+      return body as VectorDbStatusResponse;
     },
     retry: false,
     refetchInterval: (query) =>
@@ -102,7 +120,7 @@ export function QdrantTab() {
     setRebuildTarget(null);
     setReindexing(dbName);
     try {
-      const res = await fetch(`/api/admin/qdrant/rebuild/${encodeURIComponent(dbName)}`, {
+      const res = await fetch(`/api/admin/vector-db/rebuild/${encodeURIComponent(dbName)}`, {
         method: "POST",
         headers: getSessionHeaders(),
       });
@@ -114,7 +132,7 @@ export function QdrantTab() {
         title: body.already_queued ? "Rebuild already queued" : "Rebuild queued",
         description: `${dbName} will be rebuilt from scratch in the background.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ["/api/admin/qdrant/status"] });
+      await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     } catch (err) {
       toast({
         title: "Rebuild failed",
@@ -126,35 +144,29 @@ export function QdrantTab() {
     }
   }
 
-  async function handleTestConnection() {
+  async function handleCheckStorage() {
     setTesting(true);
     try {
-      const res = await fetch("/api/admin/qdrant/test", {
+      const res = await fetch("/api/admin/vector-db/test", {
         method: "POST",
         headers: getSessionHeaders(),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.ok) {
-        throw new Error(body.error || `Connection failed (${res.status})`);
+        throw new Error(body.error || `Check failed (${res.status})`);
       }
       toast({
-        title: "Connection OK",
-        description:
-          typeof body.collections_count === "number"
-            ? `${body.host}:${body.port} reachable · ${body.collections_count} collection${
-                body.collections_count === 1 ? "" : "s"
-              }.`
-            : `${body.host}:${body.port} reachable.`,
+        title: "Search index OK",
+        description: `Loaded and writable · ${body.tables_count} index${body.tables_count === 1 ? "" : "es"}.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ["/api/admin/qdrant/status"] });
     } catch (err) {
       toast({
-        title: "Connection failed",
-        description: err instanceof Error ? err.message : "Could not reach Qdrant.",
+        title: "Search index unavailable",
+        description: err instanceof Error ? err.message : "Could not open the search index.",
         variant: "destructive",
       });
-      await queryClient.invalidateQueries({ queryKey: ["/api/admin/qdrant/status"] });
     } finally {
+      await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
       setTesting(false);
     }
   }
@@ -174,7 +186,7 @@ export function QdrantTab() {
         title: body.already_queued ? "Re-index already queued" : "Re-index queued",
         description: `Checking ${body.count ?? "all"} items in ${dbName}; only changed ones are updated.`,
       });
-      await queryClient.invalidateQueries({ queryKey: ["/api/admin/qdrant/status"] });
+      await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     } catch (err) {
       toast({
         title: "Re-index failed",
@@ -188,45 +200,89 @@ export function QdrantTab() {
 
   return (
     <div className="space-y-6">
-      <Card data-testid="panel-qdrant-connection">
+      {data && !data.available && (
+        <div
+          className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 space-y-2"
+          role="alert"
+          data-testid="banner-semantic-search-off"
+        >
+          <div className="flex items-start gap-2">
+            <IconAlertTriangle className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-destructive">
+                Semantic search is off on this server. Search still works with exact keywords.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {data.error_reason ? FAILURE_CAUSE[data.error_reason] : "The search index could not be opened."}{" "}
+                Pages and saves are not affected. Use Check after fixing.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+            onClick={() => setShowFailureDetails((v) => !v)}
+            data-testid="button-toggle-semantic-off-details"
+          >
+            {showFailureDetails ? "Hide details" : "Read more (advanced)"}
+            <IconChevronDown className={cn("h-3.5 w-3.5 transition-transform", showFailureDetails && "rotate-180")} />
+          </button>
+          {showFailureDetails && (
+            <div className="rounded-md border border-border bg-muted/40 p-3 space-y-1 text-xs text-muted-foreground">
+              <p>
+                Reason: <code className="font-mono text-[11px]">{data.error_reason ?? "unknown"}</code>
+              </p>
+              <p className="font-mono text-[11px] break-all">{data.error || "No error message."}</p>
+              <p>
+                Storage: <code className="font-mono text-[11px] break-all">{data.storage_path}</code>.{" "}
+                <code className="font-mono text-[11px]">module_load</code> usually means the LanceDB native
+                package for this platform is missing from <code className="font-mono text-[11px]">node_modules</code>;{" "}
+                <code className="font-mono text-[11px]">storage_not_writable</code> means the app user cannot write
+                that folder.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <Card data-testid="panel-vector-db-storage">
         <CardHeader className="flex flex-row items-center justify-between gap-2 pb-4">
           <div className="flex items-center gap-2">
-            <IconPlugConnected className="h-5 w-5 text-muted-foreground" />
-            <CardTitle className="text-base">Connection</CardTitle>
+            <IconDatabase className="h-5 w-5 text-muted-foreground" />
+            <CardTitle className="text-base">Search index</CardTitle>
           </div>
           <Button
             variant="secondary"
             size="sm"
-            onClick={handleTestConnection}
+            onClick={handleCheckStorage}
             disabled={testing || statusQuery.isLoading}
-            data-testid="button-qdrant-test-connection"
+            data-testid="button-vector-db-test-connection"
           >
             {testing ? (
               <IconLoader2 className="h-4 w-4 animate-spin mr-1.5" />
             ) : (
               <IconPlugConnected className="h-4 w-4 mr-1.5" />
             )}
-            {testing ? "Testing…" : "Test connection"}
+            {testing ? "Checking…" : "Check"}
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Live check against the configured vector store used for semantic search. Test connection
-            does not re-index databases or change settings.
+            Semantic search lets FAQs and private databases match by meaning. The index is stored on this
+            server and rebuilt automatically from your databases; if it is not ready yet, search uses exact
+            keywords. Check confirms the index can be opened; it does not re-index anything.
           </p>
 
           {statusQuery.isLoading && !data ? (
             <div className="flex items-center gap-2 text-muted-foreground py-4">
               <IconLoader2 className="h-4 w-4 animate-spin" />
-              <span className="text-sm">Checking Qdrant…</span>
+              <span className="text-sm">Checking the search index…</span>
             </div>
           ) : statusQuery.isError && !data ? (
             <div className="flex items-start gap-3 text-destructive">
               <IconAlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
               <p className="text-sm">
-                {statusQuery.error instanceof Error
-                  ? statusQuery.error.message
-                  : "Failed to load Qdrant status."}
+                {statusQuery.error instanceof Error ? statusQuery.error.message : "Failed to load vector DB status."}
               </p>
             </div>
           ) : data ? (
@@ -236,20 +292,17 @@ export function QdrantTab() {
                   <Badge
                     variant="secondary"
                     className="gap-1 border-transparent bg-green-600/15 text-green-700 dark:bg-green-500/20 dark:text-green-400"
-                    data-testid="badge-qdrant-reachable"
+                    data-testid="badge-vector-db-ready"
                   >
                     <IconCircleCheck className="h-3.5 w-3.5" />
-                    Reachable
+                    Ready
                   </Badge>
                 ) : (
-                  <Badge variant="destructive" className="gap-1" data-testid="badge-qdrant-unreachable">
+                  <Badge variant="destructive" className="gap-1" data-testid="badge-vector-db-off">
                     <IconAlertCircle className="h-3.5 w-3.5" />
-                    Unreachable
+                    Off
                   </Badge>
                 )}
-                <Badge variant="outline" className="font-mono text-xs" data-testid="badge-qdrant-host-port">
-                  {data.host}:{data.port}
-                </Badge>
                 {data.embedder_loaded ? (
                   <Badge variant="secondary" className="text-xs">
                     Embedder warm
@@ -263,24 +316,6 @@ export function QdrantTab() {
 
               <dl className="grid gap-2 text-sm">
                 <div className="flex flex-col sm:flex-row sm:gap-3">
-                  <dt className="text-muted-foreground sm:w-36 shrink-0">Address</dt>
-                  <dd className="font-mono text-xs sm:text-sm" data-testid="text-qdrant-host">
-                    {data.host}
-                  </dd>
-                </div>
-                <div className="flex flex-col sm:flex-row sm:gap-3">
-                  <dt className="text-muted-foreground sm:w-36 shrink-0">Port</dt>
-                  <dd className="font-mono text-xs sm:text-sm" data-testid="text-qdrant-port">
-                    {data.port}
-                  </dd>
-                </div>
-                <div className="flex flex-col sm:flex-row sm:gap-3">
-                  <dt className="text-muted-foreground sm:w-36 shrink-0">URL</dt>
-                  <dd className="font-mono text-xs sm:text-sm break-all" data-testid="text-qdrant-url">
-                    {data.url}
-                  </dd>
-                </div>
-                <div className="flex flex-col sm:flex-row sm:gap-3">
                   <dt className="text-muted-foreground sm:w-36 shrink-0">Embedding model</dt>
                   <dd className="font-mono text-xs sm:text-sm break-all">{data.embedding_model}</dd>
                 </div>
@@ -291,44 +326,26 @@ export function QdrantTab() {
                   </dd>
                 </div>
               </dl>
-
-              {!data.available && (
-                <div
-                  className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-3 space-y-2"
-                  data-testid="panel-qdrant-error"
-                >
-                  <p className="text-sm font-medium text-destructive">Why this failed</p>
-                  <p className="text-sm text-destructive/90 font-mono break-all">
-                    {data.error || "Could not reach Qdrant."}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    On the live server Qdrant starts with the website; locally, start it on port 6333.
-                    Confirm the configured URL matches, then click Test connection. Until it is
-                    reachable, semantic search falls back to exact keyword matching, and queued index
-                    updates retry on their own.
-                  </p>
-                </div>
-              )}
             </>
           ) : null}
         </CardContent>
       </Card>
 
-      <Card data-testid="panel-qdrant-collections">
+      <Card data-testid="panel-vector-db-tables">
         <CardHeader className="flex flex-row items-center gap-2 pb-4">
           <IconDatabase className="h-5 w-5 text-muted-foreground" />
-          <CardTitle className="text-base">Collections</CardTitle>
+          <CardTitle className="text-base">Indexes on this server</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Vector collections in Qdrant. Each database with semantic search gets its own collection
-            for this site.
+            Each database with semantic search gets its own index for this site. Indexes are rebuilt from the
+            databases when missing, so deleting one never loses data.
           </p>
           {!data?.available ? (
-            <p className="text-sm text-muted-foreground">Collections unavailable while Qdrant is unreachable.</p>
+            <p className="text-sm text-muted-foreground">Indexes are unavailable while semantic search is off.</p>
           ) : data.collections.length === 0 ? (
-            <p className="text-sm text-muted-foreground" data-testid="text-qdrant-collections-empty">
-              No collections yet. Enable semantic search on a database and re-index to create one.
+            <p className="text-sm text-muted-foreground" data-testid="text-vector-db-tables-empty">
+              No indexes yet. Enable semantic search on a database to create one.
             </p>
           ) : (
             <div className="rounded-md border border-border overflow-hidden">
@@ -336,7 +353,8 @@ export function QdrantTab() {
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr>
                     <th className="text-left font-medium px-3 py-2">Name</th>
-                    <th className="text-right font-medium px-3 py-2">Points</th>
+                    <th className="text-right font-medium px-3 py-2">Rows</th>
+                    <th className="text-right font-medium px-3 py-2">Size</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -357,7 +375,8 @@ export function QdrantTab() {
                           )}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{col.points_count.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{col.rows.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{formatBytes(col.bytes)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -367,7 +386,7 @@ export function QdrantTab() {
         </CardContent>
       </Card>
 
-      <Card data-testid="panel-qdrant-semantic-dbs">
+      <Card data-testid="panel-vector-db-semantic-dbs">
         <CardHeader className="flex flex-row items-center gap-2 pb-4">
           <IconSparkles className="h-5 w-5 text-muted-foreground" />
           <CardTitle className="text-base">Semantic databases</CardTitle>
@@ -381,7 +400,7 @@ export function QdrantTab() {
           {data && !data.worker_running && (
             <p
               className="text-xs rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
-              data-testid="text-qdrant-worker-down"
+              data-testid="text-vector-db-worker-down"
             >
               The background worker is not running, so index updates wait in line until it starts.
             </p>
@@ -415,10 +434,7 @@ export function QdrantTab() {
                         Fields:{" "}
                         <code className="font-mono text-[11px]">{db.fields.join(", ") || "—"}</code>
                         {" · "}
-                        Points:{" "}
-                        {db.collection_points == null
-                          ? "no collection"
-                          : db.collection_points.toLocaleString()}
+                        Rows: {db.collection_rows == null ? "no index yet" : db.collection_rows.toLocaleString()}
                       </p>
                       <IndexStatusLine db={db} />
                     </div>
@@ -450,16 +466,8 @@ export function QdrantTab() {
                   {advancedDb === db.name && (
                     <div className="rounded-md border border-border bg-muted/40 p-3 space-y-2 text-xs text-muted-foreground">
                       <p>
-                        Collection: <code className="font-mono text-[11px]">{db.collection}</code>
-                        {db.served_collection && db.served_collection !== db.collection && (
-                          <>
-                            {" "}
-                            (searches use{" "}
-                            <code className="font-mono text-[11px]">{db.served_collection}</code> until
-                            the first build finishes)
-                          </>
-                        )}
-                        . Naming: <code className="font-mono text-[11px]">&lt;site folder&gt;__&lt;database&gt;</code>.
+                        Index: <code className="font-mono text-[11px]">{db.collection}</code>. Naming:{" "}
+                        <code className="font-mono text-[11px]">&lt;site folder&gt;__&lt;database&gt;</code>.
                       </p>
                       <p>
                         Rebuild from scratch deletes this index and builds it again. Use it only if
@@ -483,8 +491,28 @@ export function QdrantTab() {
         </CardContent>
       </Card>
 
+      {data && (
+        <Card data-testid="panel-vector-db-proposals">
+          <CardHeader className="flex flex-row items-center gap-2 pb-4">
+            <IconGitPullRequest className="h-5 w-5 text-muted-foreground" />
+            <CardTitle className="text-base">Similar proposals</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Reviewers and agents use this index to spot duplicate proposals. New proposals are added when
+              saved; after a server restart any missing ones are filled in by the background worker.
+            </p>
+            <p className="text-xs text-muted-foreground" data-testid="text-proposal-index-rows">
+              {data.proposal_index.rows == null ? "No index yet" : `${data.proposal_index.rows.toLocaleString()} indexed`}
+              {data.proposal_index.proposals != null &&
+                ` · ${data.proposal_index.proposals.toLocaleString()} proposal${data.proposal_index.proposals === 1 ? "" : "s"} on this site`}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       <AlertDialog open={rebuildTarget != null} onOpenChange={(open) => !open && setRebuildTarget(null)}>
-        <AlertDialogContent data-testid="dialog-qdrant-rebuild">
+        <AlertDialogContent data-testid="dialog-vector-db-rebuild">
           <AlertDialogHeader>
             <AlertDialogTitle>Rebuild {rebuildTarget} from scratch?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -496,7 +524,7 @@ export function QdrantTab() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => rebuildTarget && handleRebuild(rebuildTarget)}
-              data-testid="button-confirm-qdrant-rebuild"
+              data-testid="button-confirm-vector-db-rebuild"
             >
               Rebuild
             </AlertDialogAction>
@@ -504,29 +532,28 @@ export function QdrantTab() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Card data-testid="panel-qdrant-how-it-works">
+      <Card data-testid="panel-vector-db-how-it-works">
         <CardHeader className="flex flex-row items-center gap-2 pb-4">
           <IconInfoCircle className="h-5 w-5 text-muted-foreground" />
           <CardTitle className="text-base">How semantic search works</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
-            Semantic search needs three things: a reachable Qdrant instance, the local Xenova embedding
-            model, and at least one database with vector fields indexed. When Qdrant is down, search falls
-            back to exact keyword matching.
+            Each database with semantic search turned on gets an index built from the fields you choose.
+            While an index is missing or being built, search uses exact keyword matching, so visitors always get
+            results.
           </p>
           <ul className="list-disc pl-5 space-y-1 text-xs">
             <li>
-              <span className="text-green-700 dark:text-green-400 font-medium">Green / Reachable</span> —
-              Qdrant answered; semantic queries can run once indexes exist.
+              <span className="text-green-700 dark:text-green-400 font-medium">Ready</span> — semantic queries
+              run once an index exists.
             </li>
             <li>
-              <span className="text-destructive font-medium">Red / Unreachable</span> — connection failed;
-              see the error above and fix host/port or Docker.
+              <span className="text-destructive font-medium">Off</span> — the index could not be opened on this
+              server; see the banner above. Search keeps working with keywords.
             </li>
             <li>
-              “No collection” — the first index is being built (or waiting for the background worker).
-              Search uses keyword matching until it finishes.
+              “No index yet” — the first index is being built (or waiting for the background worker).
             </li>
           </ul>
 
@@ -534,66 +561,56 @@ export function QdrantTab() {
             type="button"
             className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline"
             onClick={() => setShowAdvanced((v) => !v)}
-            data-testid="button-toggle-qdrant-advanced"
+            data-testid="button-toggle-vector-db-advanced"
           >
             {showAdvanced ? "Hide advanced details" : "Read more (advanced)"}
-            <IconChevronDown
-              className={cn("h-3.5 w-3.5 transition-transform", showAdvanced && "rotate-180")}
-            />
+            <IconChevronDown className={cn("h-3.5 w-3.5 transition-transform", showAdvanced && "rotate-180")} />
           </button>
 
           {showAdvanced && (
             <div className="rounded-md border border-border bg-muted/40 p-3 space-y-3 text-xs">
               <div>
-                <p className="font-medium text-foreground mb-1">Code &amp; config</p>
+                <p className="font-medium text-foreground mb-1">Storage</p>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li>
+                    Embedded LanceDB tables in{" "}
+                    <code className="font-mono text-[11px] break-all">{data?.storage_path ?? ".cache/lancedb"}</code>{" "}
+                    (override with <code className="font-mono text-[11px]">LANCEDB_PATH</code>). No separate service
+                    to run. Local disk only, not GCS: a new or wiped server rebuilds every index on startup.
+                  </li>
+                  <li>
+                    Tables: <code className="font-mono text-[11px]">&lt;site folder&gt;__&lt;database&gt;</code> per
+                    database and <code className="font-mono text-[11px]">cms_proposals_&lt;site&gt;</code> for
+                    similar proposals. Model{" "}
+                    <code className="font-mono text-[11px]">{data?.embedding_model ?? "Xenova/all-MiniLM-L6-v2"}</code>,{" "}
+                    {data?.vector_size ?? 384} dimensions, cosine; scores are similarity (higher = closer).
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <p className="font-medium text-foreground mb-1">Code &amp; jobs</p>
                 <ul className="list-disc pl-5 space-y-1">
                   <li>
                     Runtime: <code className="font-mono text-[11px]">server/vector-search.ts</code>
                   </li>
                   <li>
-                    Env: <code className="font-mono text-[11px]">QDRANT_URL</code> (default{" "}
-                    <code className="font-mono text-[11px]">http://localhost:6333</code>)
-                  </li>
-                  <li>
                     Index jobs: Sidequest queue <code className="font-mono text-[11px]">vector_index</code>{" "}
-                    (<code className="font-mono text-[11px]">server/jobs/definitions/vector-index-sync.ts</code>),
-                    state in <code className="font-mono text-[11px]">.db-job-state.json</code>. Only rows whose
-                    embedded text changed are re-embedded; rows without a slug are keyed by locale + text.
+                    (<code className="font-mono text-[11px]">vector_index_sync</code>,{" "}
+                    <code className="font-mono text-[11px]">proposal_search_backfill</code>), state in{" "}
+                    <code className="font-mono text-[11px]">.db-job-state.json</code>. Only rows whose embedded
+                    text changed are re-embedded; rows without a slug are keyed by locale + text.
                   </li>
                   <li>
-                    Status API: <code className="font-mono text-[11px]">GET /api/admin/qdrant/status</code>
-                  </li>
-                  <li>
-                    Probe: <code className="font-mono text-[11px]">POST /api/admin/qdrant/test</code>
+                    Status API: <code className="font-mono text-[11px]">GET /api/admin/vector-db/status</code>; check:{" "}
+                    <code className="font-mono text-[11px]">POST /api/admin/vector-db/test</code>
                   </li>
                 </ul>
-              </div>
-              <div>
-                <p className="font-medium text-foreground mb-1">Local Qdrant</p>
-                <p>
-                  Dashboard:{" "}
-                  <a
-                    href="http://localhost:6333/dashboard"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline text-foreground"
-                  >
-                    http://localhost:6333/dashboard
-                  </a>
-
-                  . Local only, example Docker:{" "}
-                  <code className="font-mono text-[11px]">
-                    docker run -d --name qdrant -p 6333:6333 qdrant/qdrant:v1.13.4
-                  </code>
-                  . On the VPS, pm2 runs the Qdrant binary with storage in{" "}
-                  <code className="font-mono text-[11px]">.cache/qdrant-storage</code>.
-                </p>
               </div>
               <div>
                 <p className="font-medium text-foreground mb-1">Enable on a database</p>
                 <p>
                   Private Databases → select DB → Settings → Field Mappings → include fields in the
-                  semantic/vector index, then re-index.
+                  semantic/vector index; the first build is queued automatically.
                 </p>
               </div>
             </div>
@@ -604,12 +621,12 @@ export function QdrantTab() {
   );
 }
 
-function IndexStatusLine({ db }: { db: QdrantStatusResponse["databases"][number] }) {
+function IndexStatusLine({ db }: { db: VectorDbStatusResponse["databases"][number] }) {
   const { index } = db;
   let text: string | null = null;
   let destructive = false;
   if (index.status === "waiting_worker") {
-    text = db.served_collection
+    text = db.ready
       ? "Waiting for the background worker. Search keeps using the current index."
       : "Waiting for the background worker. Search uses keyword matching until this finishes.";
   } else if (index.status === "queued") {
@@ -620,7 +637,7 @@ function IndexStatusLine({ db }: { db: QdrantStatusResponse["databases"][number]
     }.`;
   } else if (index.status === "error") {
     destructive = true;
-    text = "Could not reach the search index service after several tries. Try Re-index again once it is back.";
+    text = "The index could not be updated after several tries. Try Re-index again; search keeps working meanwhile.";
   }
   if (!text) return null;
   return (

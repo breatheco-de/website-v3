@@ -30,7 +30,7 @@ Still build and ship a full release (`npm ci` → content pull → `npm run buil
 | Today | After Stage A |
 |---|---|
 | systemd `ExecStart` → `bash scripts/start-production.sh` | `ExecStart` → `npx caxton-cms@<pinned> --production` **from `current/`**, or `node /path/to/current/dist/cli.js --production` |
-| Turnstile checks, MCP child, Qdrant in start script | `caxton-cms --production` **wraps the same** `scripts/start-production.sh` when present |
+| Turnstile checks and MCP child in start script | `caxton-cms --production` **wraps the same** `scripts/start-production.sh` when present |
 
 **Env checklist**
 

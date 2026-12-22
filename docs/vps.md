@@ -40,7 +40,7 @@ Marketing site + YAML CMS (programs, blog, landings, checkout, staff).
 | Auth | Breathecode API + session cookies (`SESSION_SECRET`) |
 | Forms | Cloudflare Turnstile |
 | Media | Local and/or GCS |
-| Search | Qdrant (loopback) |
+| Search | Embedded LanceDB in `.cache/lancedb` (no separate process) |
 | Agents | MCP via Express (`/mcp`); OAuth + Breathecode token |
 
 **Two channels:**
@@ -228,7 +228,9 @@ Keep `ReadWritePaths=/opt/website-v3` so `persistent/` remains writable.
 ### Process supervisor (pm2-runtime)
 
 `scripts/start-production.sh` ends with `exec npx pm2-runtime start ecosystem.config.cjs`.
-pm2 supervises **web**, **MCP**, **Sidequest**, and **Qdrant** (MCP/Qdrant only if their binaries exist). One `systemctl restart website` relaunches all of them.
+pm2 supervises **web**, **MCP** (only if its binary exists), and **Sidequest**. One `systemctl restart website` relaunches all of them. Semantic search runs inside web and Sidequest (embedded LanceDB, `.cache/lancedb`), so there is no vector process.
+
+**Qdrant → LanceDB switch:** the first boot re-embeds every vector-enabled database and the similar-proposals index in Sidequest; search uses exact keywords until each finishes. `.local/bin/qdrant` and `.cache/qdrant-storage` stay on disk for one release so rolling back to a pre-LanceDB release (whose `ecosystem.config.cjs` still starts Qdrant when the binary exists) finds its vectors. A follow-up release deletes them.
 
 Recommended drop-in (root, once):
 
@@ -256,7 +258,7 @@ MCP memory guards (per process, not the unit cage):
 - `--max-old-space-size=1024` (fixed in `ecosystem.config.cjs`)
 - In-process heap watchdog (~85% of heap limit → clean `shutdown("MEMORY")`)
 
-`MemoryMax=6G` is a hard ceiling for the **whole** website cgroup (web+mcp+sidequest+qdrant). It does not reserve RAM. Leaves headroom on an ~8G droplet for nginx, OS, and sGTM Docker.
+`MemoryMax=6G` is a hard ceiling for the **whole** website cgroup (web+mcp+sidequest). It does not reserve RAM. Leaves headroom on an ~8G droplet for nginx, OS, and sGTM Docker.
 
 ### Cutover from legacy Sidequest systemd units
 
@@ -309,7 +311,6 @@ Canonical public URL in prod: **`https://4geeks.com`** (`SITE_URL`).
 
 - Express `:5000`
 - Sidequest dashboard `:8678` (staff proxy via Express `/admin/sidequest`)
-- Qdrant `:6333`
 - MCP `:3001` (public only as Nginx → Express → loopback `/mcp`)
 - sGTM `:8080`, `:8081`
 
@@ -364,7 +365,7 @@ No secret values in this doc.
 ### 7.2 Controls already applied (summary)
 
 - Fail2ban jail `sshd` (journal backend on Ubuntu 24.04).
-- Node / MCP / Qdrant listen on loopback on the VPS (`LISTEN_HOST=127.0.0.1` on droplet).
+- Node / MCP listen on loopback on the VPS (`LISTEN_HOST=127.0.0.1` on droplet).
 - Turnstile required in production start.
 - Staff `/private` and edit APIs are not anonymous.
 - MCP: `MCP_SERVER_SECRET` is a **loopback** credential (MCP → capability check), not a public API key for browsers.
@@ -397,7 +398,7 @@ Runtime secrets can come from **GitHub Actions** (`_WEBSITE_*` → pack → merg
 4. Code/runtime secrets vs content-repo token stay out of git.
 5. `sites.yml` is not an app secret but is gitignored in the code repo.
 
-Typical names (not values): `DATABASE_URL`, `SESSION_SECRET`, `SITE_URL`, `PORT`, `LISTEN_HOST`, `TURNSTILE_*`, `MCP_*`, `MCP_TOKEN_ENCRYPTION_KEY`, `EVENT_WEBHOOK_ENCRYPTION_KEY`, `LEAD_OUTBOX_ENCRYPTION_KEY`, `GITHUB_*` (content + App Connect), `GCS_*`, `OPENROUTER_API_KEY`, `VITE_BREATHECODE_HOST`, `QDRANT_URL`, `IPN_SECRET`, …
+Typical names (not values): `DATABASE_URL`, `SESSION_SECRET`, `SITE_URL`, `PORT`, `LISTEN_HOST`, `TURNSTILE_*`, `MCP_*`, `MCP_TOKEN_ENCRYPTION_KEY`, `EVENT_WEBHOOK_ENCRYPTION_KEY`, `LEAD_OUTBOX_ENCRYPTION_KEY`, `GITHUB_*` (content + App Connect), `GCS_*`, `OPENROUTER_API_KEY`, `VITE_BREATHECODE_HOST`, `LANCEDB_PATH` (optional), `IPN_SECRET`, …
 
 **Lead recovery key.** `LEAD_OUTBOX_ENCRYPTION_KEY` (64 hex, `openssl rand -hex 32`) encrypts the saved copy of each lead and the CRM's replies (pipeline tables `lead_outbox`, `lead_delivery_attempts`). Without it, leads still go to the CRM, but failed deliveries cannot be retried and the Leads page shows "Recovery is off". Only the web process needs it; automatic retries run only on the live server. Rotation:
 
@@ -447,7 +448,7 @@ Nginx HTML microcache (60s, bypass `4g_tok` / `4g_staff`, no cache for `/api/`, 
 | OS | Ubuntu 24.04 |
 | Node | 24.22.1+ system install (`/usr/bin/node`); deploy refuses older, see 4.4 |
 | App root | `/opt/website-v3` |
-| Process | `website.service` → `start-production.sh` → pm2-runtime (`web`, `mcp`, `sidequest`, `qdrant`) |
+| Process | `website.service` → `start-production.sh` → pm2-runtime (`web`, `mcp`, `sidequest`) |
 | Reverse proxy | Nginx 80/443 |
 | Health | web `:5000/health`; MCP `:3001/health`; Sidequest liveness `data/sidequest.pid` |
 | sGTM | `/opt/sgtm` Docker compose |

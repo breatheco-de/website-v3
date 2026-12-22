@@ -6,7 +6,7 @@
  * Each process (web, sidequest, mcp, diagnostics-worker) calls startTick once.
  * Every 30s it appends one JSON object to
  * data/process-stats/<processName>-<pid>.jsonl. One line is one closed window,
- * not one request. Qdrant does not report.
+ * not one request.
  *
  * Only web opens data/process-stats.db (separate from data/app.db). On the same
  * tick, after appending its own line, it reads every jsonl, inserts, then

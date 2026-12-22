@@ -35,9 +35,9 @@ export interface DatabaseSearchResult {
 
 interface CacheRef {
   slug: string;
-  /** Row key from the site-scoped collection (vectorItemKey). */
+  /** Row key from the site-scoped table (vectorItemKey). */
   key?: string;
-  /** Row position; legacy (bare-name) collections only. */
+  /** Row position; only in cache entries written by the old Qdrant legacy collections. */
   _idx?: number;
   score: number;
 }
@@ -375,20 +375,15 @@ export async function searchDatabaseItems(
     if (!available) {
       fallbackReason = "vector_store_unavailable";
       fallbackMessage =
-        'Vector store (Qdrant) is unreachable. Search fell back to exact keyword matching — related words like "certificate" / "certification" will not match unless the exact substring appears.';
+        'Semantic search is off on this server (the vector store failed to load). Search fell back to exact keyword matching — related words like "certificate" / "certification" will not match unless the exact substring appears.';
     } else {
-      // A partially built site-scoped collection is never searched: until the
-      // first sync finishes, use the legacy collection or keyword matching.
-      const siteCollection = vector.siteCollectionName(contentRoot ?? contentFolder, dbName);
-      const siteReady = indexState.ready === true && indexState.collection === siteCollection;
-      let collection: string | null = siteReady ? siteCollection : null;
-      if (!siteReady) {
-        queueSync();
-        const legacy = vector.legacyCollectionName(dbName);
-        if (await vector.collectionExists(legacy).catch(() => false)) collection = legacy;
-      }
+      // A partially built table is never searched: until the first sync
+      // finishes, use keyword matching.
+      const collection = vector.siteCollectionName(contentRoot ?? contentFolder, dbName);
+      const siteReady = indexState.ready === true && indexState.collection === collection;
+      if (!siteReady) queueSync();
 
-      const response = collection
+      const response = siteReady
         ? await vector.search(collection, normalizedQ, SEARCH_CACHE_CEILING, locale)
         : { hits: [], missingCollection: true };
       if (response.missingCollection && siteReady) {
@@ -407,7 +402,7 @@ export async function searchDatabaseItems(
           searchResults.map((r) => ({
             slug: r.slug,
             score: r.score,
-            ...(collection === siteCollection && r.key ? { key: r.key } : { _idx: r._idx }),
+            ...(r.key ? { key: r.key } : {}),
           })),
           allItems,
           keyMapFor,
@@ -447,8 +442,8 @@ export async function searchDatabaseItems(
       }
 
       fallbackReason = "semantic_index_empty";
-      fallbackMessage = collection
-        ? "Semantic index returned no results (collection may be empty). A background re-index is queued when it is missing. Until then, search uses exact keyword matching only."
+      fallbackMessage = siteReady
+        ? "Semantic index returned no results (the index may be empty). A background re-index is queued when it is missing. Until then, search uses exact keyword matching only."
         : "Semantic index is being built in the background. Until it finishes, search uses exact keyword matching only.";
     }
   }

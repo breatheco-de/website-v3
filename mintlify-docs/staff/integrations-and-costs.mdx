@@ -203,15 +203,15 @@ Every integration below uses the same four blocks:
 
 ---
 
-### Qdrant and local embeddings (semantic FAQ search)
+### Semantic search and local embeddings (semantic FAQ search)
 
-**What it does:** Lets private content banks (for example FAQs) search by **meaning**, not only exact keywords. Embeddings in this stack are typically **local** (not billed through OpenRouter). Qdrant stores vectors.
+**What it does:** Lets private content banks (for example FAQs) search by **meaning**, not only exact keywords. Embeddings are **local** (not billed through OpenRouter). The search index is built into Caxton and stored on the server's own disk, so there is no extra service to run or pay for.
 
 **When you need it:** Only if you enable semantic search on databases. Keyword search still works without it.
 
-**What to monitor:** Qdrant uptime; disk/RAM if self-hosted; reindex jobs after large FAQ edits; Cloud plan if not self-hosted.
+**What to monitor:** The **Semantic search is off** alert (Settings → AI → Vector DB shows why); disk space on the server; reindex jobs after large FAQ edits.
 
-**Cost notes:** **$0** if off; self-host = hosting RAM; cloud often **$25–100+/mo**. Do not confuse this with LLM token spend.
+**Cost notes:** **$0** — it uses the server you already pay for. Do not confuse this with LLM token spend.
 
 ---
 
@@ -339,7 +339,7 @@ Illustrative **CMS-adjacent** spend (excludes Stripe % of tuition and human Curs
 | Browser Rendering | $0–10 | $10–40 | $80+ |
 | Turnstile | $0 | $0 | ~$0 |
 | ipapi | $0–10 | $10–30 | $50+ |
-| Qdrant | $0 | $0–25 | $50–100+ |
+| Semantic search (built in) | $0 | $0 | $0 |
 | GitHub | $0 | $0–seats | Team plan |
 
 ---

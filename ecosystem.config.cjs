@@ -68,19 +68,4 @@ apps.push({
   },
 });
 
-const qdrantBin = path.join(projectRoot, ".local/bin/qdrant");
-if (fs.existsSync(qdrantBin)) {
-  apps.push({
-    name: "qdrant",
-    cwd: projectRoot,
-    script: qdrantBin,
-    interpreter: "none",
-    env: {
-      QDRANT__SERVICE__HOST: "127.0.0.1",
-      QDRANT__SERVICE__HTTP_PORT: "6333",
-      QDRANT__STORAGE__STORAGE_PATH: path.join(projectRoot, ".cache/qdrant-storage"),
-    },
-  });
-}
-
 module.exports = { apps };

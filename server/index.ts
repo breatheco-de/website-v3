@@ -803,6 +803,7 @@ app.use((req, res, next) => {
             startVectorIndexReconcile(() =>
               [...getSiteContextMap().values()].map((ctx) => ({
                 contentRoot: ctx.contentRoot,
+                site: ctx.contentRootName,
                 database: ctx.database,
               })),
             ),

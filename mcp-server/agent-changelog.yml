@@ -5,6 +5,21 @@
 window_days: 6
 
 entries:
+  - date: "2026-12-20"
+    summary: "Semantic search moved from Qdrant to embedded LanceDB"
+    agent_impact:
+      - "Vectors live in an embedded LanceDB store at .cache/lancedb under the project root (LANCEDB_PATH overrides). No Qdrant service, port 6333, QDRANT_URL, or Docker. Same embedding model (all-MiniLM-L6-v2, 384-d cosine) and table names (<contentFolder>__<dbName>, cms_proposals_<site>)."
+      - "First boot after the switch re-embeds every vector-enabled database and the similar-proposals index in the worker (new job proposal_search_backfill). Until each finishes, search returns semantic:false with fallback_reason semantic_index_empty (keyword matching) — expected, not a bug."
+      - "reindex_database adds warning semantic_search_off when the store failed to load on the server (job will fail; keyword search still works; staff fix in Settings → AI → Vector DB; not fixable via MCP). Rebuild-from-scratch copy now points at Settings → AI → Vector DB."
+      - "Non-effects: no tool args, names, or response fields removed; legacy bare-name collections no longer exist; vectors are never uploaded to GCS; hybrid/full-text search is not part of this change."
+      - "Stress: skip — no MCP tool runs semantic search (it is HTTP/section-only); reindex_database is mutate-only; explain_site semantic_search payload is about the same size."
+    tools_changed: false
+    paths:
+      - mcp-server/explain/semantic_search.md
+      - mcp-server/explain/overview.md
+      - mcp-server/tools/explain.ts
+      - mcp-server/tools/databases.ts
+      - server/vector-search.ts
   - date: "2026-12-17"
     summary: "Staff reports tag each proposal ⬆️ new entry / ✏️ update"
     agent_impact:

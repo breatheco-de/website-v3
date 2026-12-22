@@ -1,88 +1,109 @@
 /**
  * Web-process check that every vector-enabled database has a complete,
- * site-scoped Qdrant collection. Only enqueues; the Sidequest worker embeds.
+ * site-scoped vector table. Only enqueues; the Sidequest worker embeds.
  */
+import path from "path";
 import type { DatabaseManager } from "./database";
 import { getJobState } from "./db-job-state";
 import { child } from "./logger";
-import type { VectorIndexReason } from "./vector-index-queue";
+import type { EnqueueVectorIndexResult, VectorIndexReason } from "./vector-index-queue";
 
 const log = child({ module: "vector-index-reconcile" });
 
-const QDRANT_RETRY_MS = 60_000;
-
 export type ReconcileSite = {
   contentRoot: string;
+  /** Proposal site id; defaults to the content root folder name. */
+  site?: string;
   database: Pick<DatabaseManager, "list" | "queueVectorIndex">;
 };
 
+export type ProposalIndexDeps = {
+  collectionFor: (site: string) => string;
+  countProposals: (site: string) => number;
+  enqueueBackfill: (site: string, reason: VectorIndexReason) => Promise<EnqueueVectorIndexResult>;
+};
+
 export type ReconcileResult = {
-  qdrantAvailable: boolean;
+  storeAvailable: boolean;
   queued: string[];
 };
+
+async function defaultProposalDeps(): Promise<ProposalIndexDeps> {
+  const [{ countProposalsForSearch, proposalCollection }, { enqueueProposalSearchBackfill }] = await Promise.all([
+    import("./content-proposals/service"),
+    import("./vector-index-queue"),
+  ]);
+  return {
+    collectionFor: proposalCollection,
+    countProposals: countProposalsForSearch,
+    enqueueBackfill: enqueueProposalSearchBackfill,
+  };
+}
 
 export async function reconcileVectorIndexes(
   sites: ReconcileSite[],
   reason: VectorIndexReason,
+  proposalDeps?: ProposalIndexDeps,
 ): Promise<ReconcileResult> {
   const vector = await import("./vector-search");
-  if (!(await vector.isAvailable())) return { qdrantAvailable: false, queued: [] };
+  if (!(await vector.isAvailable())) return { storeAvailable: false, queued: [] };
 
   const queued: string[] = [];
+  const proposals = proposalDeps ?? (await defaultProposalDeps());
   for (const site of sites) {
+    // The similar-proposals table is only written one proposal at a time on save;
+    // rebuild it when it holds fewer rows than the site has proposals (switch, wiped disk).
+    const proposalSite = site.site ?? path.basename(site.contentRoot);
+    const proposalTable = proposals.collectionFor(proposalSite);
+    try {
+      const total = proposals.countProposals(proposalSite);
+      const rows = total > 0 ? await vector.getCollectionPointCount(proposalTable) : null;
+      if (total > 0 && (rows ?? 0) < total) {
+        const res = await proposals.enqueueBackfill(proposalSite, reason);
+        if (res.queued) queued.push(proposalTable);
+      }
+    } catch (err) {
+      log.warn({ err, site: proposalSite }, "[vector-index] Reconcile could not check the proposal index");
+    }
+
     for (const { name, config } of site.database.list()) {
       const vs = config.vector_search;
       if (!vs?.enabled || !Array.isArray(vs.fields) || vs.fields.length === 0) continue;
       const collection = vector.siteCollectionName(site.contentRoot, name);
       const state = getJobState(name, site.contentRoot).index;
-      let points: number | null;
+      let rows: number | null;
       try {
-        points = await vector.getCollectionPointCount(collection);
+        rows = await vector.getCollectionPointCount(collection);
       } catch (err) {
-        log.warn({ err, collection }, "[vector-index] Reconcile could not read collection");
-        return { qdrantAvailable: false, queued };
+        log.warn({ err, collection }, "[vector-index] Reconcile could not read table");
+        return { storeAvailable: false, queued };
       }
       const stale =
-        points === null ||
+        rows === null ||
         !state.ready ||
         state.collection !== collection ||
-        (typeof state.total === "number" && points !== state.total);
+        (typeof state.total === "number" && rows !== state.total);
       if (!stale) continue;
       const res = await site.database.queueVectorIndex(name, reason);
       if (res.queued) queued.push(collection);
     }
   }
   if (queued.length > 0) log.info({ reason, queued }, "[vector-index] Reconcile queued syncs");
-  return { qdrantAvailable: true, queued };
+  return { storeAvailable: true, queued };
 }
 
 let started = false;
-let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Run once after warmup. When Qdrant is not reachable yet (pm2 starts it with
- * web), retry every minute until it is. Also re-run when Qdrant recovers.
+ * Run once after warmup. The store is embedded, so there is nothing to wait for;
+ * a load failure stays visible through the semantic_search_off system alert.
  */
 export function startVectorIndexReconcile(getSites: () => ReconcileSite[]): void {
   if (started) return;
   started = true;
-
-  const attempt = (reason: VectorIndexReason) => {
-    reconcileVectorIndexes(getSites(), reason)
-      .then((res) => {
-        if (res.qdrantAvailable) return;
-        if (retryTimer) return;
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          attempt("startup_reconcile");
-        }, QDRANT_RETRY_MS);
-        retryTimer.unref?.();
-      })
-      .catch((err) => log.warn({ err }, "[vector-index] Reconcile failed"));
-  };
-
-  void import("./vector-search")
-    .then(({ onQdrantRecovered }) => onQdrantRecovered(() => attempt("qdrant_recovered")))
-    .catch((err) => log.warn({ err }, "[vector-index] Could not subscribe to Qdrant recovery"));
-  attempt("startup_reconcile");
+  reconcileVectorIndexes(getSites(), "startup_reconcile")
+    .then((res) => {
+      if (!res.storeAvailable) log.warn("[vector-index] Vector store unavailable at startup — search stays keyword-only");
+    })
+    .catch((err) => log.warn({ err }, "[vector-index] Reconcile failed"));
 }

@@ -88,7 +88,7 @@ export async function runVectorIndexSync(
       dbName,
       "index",
       final
-        ? { status: "error", error: `Qdrant unreachable or sync failed: ${message}`, finishedAt: new Date().toISOString() }
+        ? { status: "error", error: `Vector index sync failed: ${message}`, finishedAt: new Date().toISOString() }
         : { status: "queued", error: `Attempt ${attempt} of ${maxAttempts} failed (${message}); retrying` },
       contentRoot,
     );
@@ -124,9 +124,6 @@ export async function runVectorIndexSync(
       log.warn({ err, dbName }, "[vector-index] Search cache invalidate failed");
     }
   }
-
-  const legacy = vector.legacyCollectionName(dbName);
-  if (legacy !== collection) await vector.deleteCollection(legacy);
 
   log.info({ dbName, collection, passes, ...totals }, "[vector-index] Sync done");
   return { ok: true, passes, embedded: totals.embedded, unchanged: totals.unchanged, deleted: totals.deleted };

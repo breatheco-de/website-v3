@@ -20,7 +20,8 @@ export type SystemAlertCode =
   | "ab_check_failed"
   | "ab_check_inconclusive"
   | "render_gate_failed"
-  | "render_gate_skipped";
+  | "render_gate_skipped"
+  | "semantic_search_off";
 
 export interface SystemAlert {
   id: string;

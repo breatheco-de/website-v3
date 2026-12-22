@@ -247,7 +247,7 @@ export function FaqSectionEditorField({
                     How search works here
                   </p>
                   <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    When the FAQ database has semantic search enabled and Qdrant is healthy,
+                    When the FAQ database has semantic search enabled and its index is ready,
                     this phrase ranks questions by{" "}
                     <span className="text-foreground font-medium">meaning</span>. Topics and
                     locations still filter the ranked list. If the list is short, remaining

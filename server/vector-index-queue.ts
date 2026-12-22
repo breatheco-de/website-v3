@@ -21,8 +21,7 @@ export type VectorIndexReason =
   | "manual"
   | "rebuild"
   | "missing_collection"
-  | "startup_reconcile"
-  | "qdrant_recovered";
+  | "startup_reconcile";
 
 export type VectorIndexSyncPayload = {
   siteId: string;
@@ -57,6 +56,38 @@ function canEnqueueFromThisProcess(): boolean {
   if (process.env.VITEST) return allowInTests;
   const proc = process.env.WEBLIFY_PROCESS;
   return proc === "web" || proc === "sidequest";
+}
+
+export const PROPOSAL_SEARCH_BACKFILL_JOB = "proposal_search_backfill";
+
+export type ProposalSearchBackfillPayload = {
+  /** Proposal site id (content root folder name). */
+  site: string;
+  reason: VectorIndexReason;
+};
+
+/** Queue a full (incremental) rebuild of the site's similar-proposals index on the worker. */
+export async function enqueueProposalSearchBackfill(
+  site: string,
+  reason: VectorIndexReason,
+): Promise<EnqueueVectorIndexResult> {
+  if (!canEnqueueFromThisProcess()) return { queued: false };
+  try {
+    const { enqueueJob } = await import("./jobs/queue");
+    const payload: ProposalSearchBackfillPayload = { site, reason };
+    const result = await enqueueJob(PROPOSAL_SEARCH_BACKFILL_JOB, payload, {
+      queue: VECTOR_INDEX_QUEUE,
+      uniqueKey: `proposal-search:${site}`,
+      uniqueWhileAlive: true,
+      maxAttempts: VECTOR_INDEX_MAX_ATTEMPTS,
+      retryDelayMs: VECTOR_INDEX_RETRY_DELAY_MS,
+    });
+    if (result.queued) log.info({ site, reason }, "[vector-index] Proposal search backfill queued");
+    return result;
+  } catch (err) {
+    log.warn({ err, site, reason }, "[vector-index] Proposal backfill enqueue failed");
+    return { queued: false };
+  }
 }
 
 export async function enqueueVectorIndexSync(
